@@ -1,5 +1,5 @@
 const prefix='skido-fieldbook:'+self.registration.scope+':';
-const current=prefix+'2026-12-01-scan-1';
+const current=prefix+'2026-12-01-scan-2';
 const files=['./','./index.html','./app.js','./scanner.js','./vision.js','./data.js','./styles.css','./manifest.webmanifest','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./assets/paddy.webp','./vendor/tf.min.js',...['watch','inspect','routine','unknown'].map(k=>'./assets/audio/'+k+'.mp3')];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(current);await cache.addAll(files.map(f=>new Request(new URL(f,self.registration.scope),{cache:'reload'})));await self.skipWaiting();})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith(prefix)&&key!==current)await caches.delete(key);await self.clients.claim();})()));

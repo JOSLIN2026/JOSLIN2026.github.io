@@ -68,7 +68,9 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
   }
   async function acceptPhoto(image){
     photo=image;analysis=null;status.textContent='';draw();
-    if(hasModel)await analyse();
+    const version=generation;
+    await checkModel().catch(()=>{});
+    if(active&&generation===version&&hasModel)await analyse();
   }
   el('open').onclick=async()=>{
     invalidate();const version=generation;

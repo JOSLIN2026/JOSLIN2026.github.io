@@ -48,7 +48,7 @@ with sync_playwright() as p:
  pg.get_by_role('button',name='Save note').click();expect(pg.locator('dialog')).not_to_be_visible();pg.get_by_role('button',name='Open note').click();expect(pg.get_by_text('Test inspection')).to_be_visible();pg.get_by_role('button',name='Close').click()
  pg.get_by_role('link',name='Scan crop').click()
  pg.locator('[data-id=file]').set_input_files(root/'skido-trap/assets/icon-192.png')
- expect(pg.get_by_text('Model suggestions · QA class 91%')).to_be_visible()
+ expect(pg.locator('[data-id=result]')).to_have_text('Model suggestions · QA class 91%',timeout=30000)
  pg.get_by_role('button',name='Add to field log').click()
  expect(pg.locator('#photo-review img')).to_be_visible()
  pg.get_by_role('button',name='Save note').click()
