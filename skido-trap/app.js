@@ -1,4 +1,5 @@
 import {metricKeys,ranges,districts,levels,SAMPLE,id,clean,validateReading,risk,demo,readAll,save,deviceId,summarize,validateReport,mergeGroups} from './data.js';
+import {mountScanner} from './scanner.js';
 import {modelSetup,runVision} from './vision.js';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -29,7 +30,8 @@ function feedback(s){if(dialog.open)$('#feedback').textContent=s;else notify(s);
 function download(name,obj){const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 async function refresh(){[fields,rows,reports,prefs]=await Promise.all(['fields','rows','reports','prefs'].map(readAll));}
 async function mutate(store,items){await save(store,items);await refresh();channel?.postMessage('update');}
-const view=()=>['log','regional'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
+const scanLink=()=>'<a href="#scan" class="btn scan-link">'+icon('camera')+tr('Scan crop','വിള സ്കാൻ ചെയ്യൂ')+'</a>';
+const view=()=>['log','regional','scan'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
 function top(){
  const tabs=[['overview',tr('Overview','അവലോകനം')],['log',tr('Field log','പാടരേഖ')],['regional',tr('Regional view','പ്രദേശങ്ങൾ')]];
  $('#top').innerHTML='<a class="brand" href="#overview"><img src="./assets/icon.svg" alt="">SKIDO-TRAP</a><nav aria-label="'+tr('Main navigation','പ്രധാന മെനു')+'">'+tabs.map(([key,label])=>'<a href="#'+key+'" '+(view()===key?'aria-current="page"':'')+'>'+icon(key)+label+'</a>').join('')+'</nav><button class="lang" data-act="language">'+icon('lang')+tr('മലയാളം','English')+'</button>';
@@ -49,7 +51,7 @@ function trend(data){
 }
 function overview(){
  const f=current(),readings=climate(),r=readings[0],k=risk(r),m=metricInfo();
- const hero='<section class="hero"><div><span class="pill"><i class="dot"></i>'+ (isSample()?tr('Sample field','മാതൃകാ പാടം'):tr('My field','എന്റെ പാടം'))+'</span><h1>'+fieldName(f)+'</h1><p>'+icon('pin')+esc(f.place)+' · '+esc(f.district)+', '+tr('Kerala','കേരളം')+'</p></div>'+btn('fields',tr('Switch field','പാടം മാറ്റുക'),'chev')+'</section>';
+ const hero='<section class="hero"><div><span class="pill"><i class="dot"></i>'+ (isSample()?tr('Sample field','മാതൃകാ പാടം'):tr('My field','എന്റെ പാടം'))+'</span><h1>'+fieldName(f)+'</h1><p>'+icon('pin')+esc(f.place)+' · '+esc(f.district)+', '+tr('Kerala','കേരളം')+'</p></div><div class="scan-links">'+scanLink()+btn('fields',tr('Switch field','പാടം മാറ്റുക'),'chev')+'</div></section>';
  const cards=metricKeys.map(key=>{const [label,unit,color,bg]=m[key];return '<article class="card"><div class="metriclabel"><span class="metricicon" style="color:'+color+';background:'+bg+'">'+icon(key)+'</span>'+label+'</div><div class="metricval">'+(r?.[key]??'—')+'<small>'+unit+'</small></div>'+spark(readings.slice(0,16).reverse().map(x=>x[key]).filter(v=>v!==null),color)+'</article>';}).join('');
  const trendBox='<section class="box"><div class="boxhead"><div><h2>'+tr('Canopy trends','കാലാവസ്ഥാ പ്രവണത')+'</h2></div><div class="range" aria-label="'+tr('Time range','കാലയളവ്')+'">'+[24,168].map(n=>'<button data-act="range" data-n="'+n+'" aria-pressed="'+(hours===n)+'" class="'+(hours===n?'active':'')+'">'+(n===24?tr('24 hours','24 മണിക്കൂർ'):tr('7 days','7 ദിവസം'))+'</button>').join('')+'</div></div><div class="chartkey"><i></i><select id="metric" class="selectlike" aria-label="'+tr('Chart measurement','ഗ്രാഫിലെ അളവ്')+'">'+metricKeys.map(key=>'<option value="'+key+'" '+(key===metric?'selected':'')+'>'+m[key][0]+' ('+m[key][1]+')</option>').join('')+'</select></div>'+trend(readings)+'</section>';
  const adv='<aside class="advice '+k+'"><div class="advtop">'+icon('leaf')+'<h2>'+tr('Field advisory','പാടത്തിനുള്ള നിർദേശം')+'</h2></div><h3>'+alertTitle(k)+'</h3>'+riskChip(k)+'<p>'+noteText(k)+'</p>'+btn('speak',tr('Listen in Malayalam','നിർദേശം കേൾക്കൂ'),'sound')+'</aside>';
@@ -58,7 +60,7 @@ function overview(){
 function listEntries(list){if(!list.length)return '<p class="empty">'+tr('No entries yet. Save a reading or a scouting note to start this field’s history.','പാടരേഖ തുടങ്ങാൻ ഒരു അളവോ നിരീക്ഷണക്കുറിപ്പോ ചേർക്കുക.')+'</p>';
  return list.map(r=>{const reading=r.type==='reading',sym=symptomNames(),key=reading?'humidity':'camera';return '<div class="entry"><span class="metricicon" style="background:#e9efdf;color:#3f6844">'+icon(key)+'</span><div><strong>'+typeName(r.type)+'</strong><div class="meta">'+esc(when(r.time))+' · '+(reading?esc(r.air+' °C / '+r.humidity+'% RH'):(r.tags||[]).map(x=>esc(sym[x])).join(', '))+'</div></div>'+(reading?'':'<button class="iconbtn end" data-act="detail" data-id="'+esc(r.id)+'" aria-label="'+tr('Open note','കുറിപ്പ് തുറക്കൂ')+'">'+icon('right')+'</button>')+'</div>';}).join('');}
 function fieldLog(){const f=current(),list=entries().filter(x=>filter==='all'||x.type===filter);
- return '<div class="pagehead split"><div><h1>'+tr('Field log','പാടരേഖ')+'</h1><p class="sub">'+fieldName(f)+' · '+(isSample()?tr('Sample data','മാതൃകാ ഡാറ്റ'):esc(f.place))+'</p></div>'+btn('fields',tr('Switch field','പാടം മാറ്റുക'),'chev')+'</div><section class="box"><div class="actions">'+btn('scout',tr('Add scouting note','നിരീക്ഷണം ചേർക്കൂ'),'camera','primary')+btn('reading',tr('Log reading','അളവ് ചേർക്കൂ'),'plus')+btn('sensor',tr('Import sensor data','സെൻസർ ഡാറ്റ ചേർക്കൂ'),'usb')+'</div><div class="filters">'+[['all',tr('All entries','എല്ലാ രേഖകളും')],['reading',tr('Readings','അളവുകൾ')],['scout',tr('Scouting','നിരീക്ഷണങ്ങൾ')]].map(([key,name])=>'<button class="chip '+(filter===key?'active':'')+'" data-act="filter" data-key="'+key+'" aria-pressed="'+(filter===key)+'">'+name+'</button>').join('')+'</div><div class="entries">'+listEntries(list.slice(0,logLimit))+'</div>'+(list.length>logLimit?btn('more',tr('Show more','കൂടുതൽ കാണൂ'),'chev'):'')+'</section>';}
+ return '<div class="pagehead split"><div><h1>'+tr('Field log','പാടരേഖ')+'</h1><p class="sub">'+fieldName(f)+' · '+(isSample()?tr('Sample data','മാതൃകാ ഡാറ്റ'):esc(f.place))+'</p></div>'+btn('fields',tr('Switch field','പാടം മാറ്റുക'),'chev')+'</div><section class="box"><div class="actions">'+scanLink()+btn('scout',tr('Add scouting note','നിരീക്ഷണം ചേർക്കൂ'),'camera','primary')+btn('reading',tr('Log reading','അളവ് ചേർക്കൂ'),'plus')+btn('sensor',tr('Import sensor data','സെൻസർ ഡാറ്റ ചേർക്കൂ'),'usb')+'</div><div class="filters">'+[['all',tr('All entries','എല്ലാ രേഖകളും')],['reading',tr('Readings','അളവുകൾ')],['scout',tr('Scouting','നിരീക്ഷണങ്ങൾ')]].map(([key,name])=>'<button class="chip '+(filter===key?'active':'')+'" data-act="filter" data-key="'+key+'" aria-pressed="'+(filter===key)+'">'+name+'</button>').join('')+'</div><div class="entries">'+listEntries(list.slice(0,logLimit))+'</div>'+(list.length>logLimit?btn('more',tr('Show more','കൂടുതൽ കാണൂ'),'chev'):'')+'</section>';}
 let logLimit=30;
 function regional(){
  const cutoff=Date.now()-86400000;
@@ -67,7 +69,18 @@ function regional(){
  const names=levels.map(k=>'<th class="count">'+statusName(k)+'</th>').join('');
  let table=groups.length?'<div class="heatwrap"><table><thead><tr><th>'+tr('Panchayat','പഞ്ചായത്ത്')+'</th>'+names+'</tr></thead><tbody>'+groups.map(g=>'<tr><td class="tableplace">'+esc(g.place)+'<small>'+esc(g.district)+'</small></td>'+levels.map(k=>'<td class="count"><span class="'+(g[k]?'risklabel '+k:'')+'">'+g[k]+'</span></td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="empty">'+tr('No field reports for this selection. Add your field or import a summary from another device.','ഈ പ്രദേശത്തിന് റിപ്പോർട്ടുകളില്ല. പാടം ചേർക്കുകയോ മറ്റൊരു ഉപകരണത്തിൽ നിന്ന് റിപ്പോർട്ട് എടുക്കുകയോ ചെയ്യുക.')+'</p>';
  return '<div class="pagehead"><h1>'+tr('Regional view','പ്രാദേശിക അവലോകനം')+'</h1><p class="sub">'+tr('Panchayat-level scouting priorities for Krishi Bhavan field teams.','കൃഷിഭവൻ സംഘങ്ങൾക്കായി പഞ്ചായത്തുതല നിരീക്ഷണ മുൻഗണനകൾ.')+'</p></div><section class="box"><div class="boxhead"><div><h2>'+tr('Scouting priority by panchayat','പഞ്ചായത്ത് അടിസ്ഥാനത്തിലുള്ള മുൻഗണന')+'</h2><p class="sub">'+tr('Each count represents a field. Imported summaries expire after 24 hours.','ഓരോ സംഖ്യയും പാടങ്ങളുടെ എണ്ണമാണ്. ഇറക്കുമതി ചെയ്ത സംഗ്രഹത്തിന് 24 മണിക്കൂർ കാലാവധി.')+'</p></div><select class="selectlike" id="district" aria-label="'+tr('District','ജില്ല')+'"><option value="all">'+tr('All districts','എല്ലാ ജില്ലകളും')+'</option>'+districts.map(d=>'<option '+(district===d?'selected':'')+'>'+d+'</option>').join('')+'</select></div>'+table+'</section><section class="box"><h2>'+tr('Share a field summary','പാടങ്ങളുടെ സംഗ്രഹം കൈമാറുക')+'</h2><p class="help">'+tr('Exchange a small JSON file between devices. It contains panchayat counts and an anonymous device ID. Farm names, notes and photos stay on this device.','ഉപകരണങ്ങൾക്കിടയിൽ JSON ഫയൽ പങ്കിടാം. പഞ്ചായത്ത് കണക്കുകളും പേരില്ലാത്ത ഉപകരണ ഐഡിയും മാത്രം കൈമാറും. പാടത്തിന്റെ പേരും കുറിപ്പുകളും ചിത്രങ്ങളും ഉപകരണത്തിൽ സൂക്ഷിക്കും.')+'</p><div class="actions">'+btn('export',tr('Export summary','സംഗ്രഹം എടുക്കുക'),'down')+btn('report',tr('Import summary','സംഗ്രഹം ചേർക്കുക'),'upload')+'</div></section>';}
-function render(){player?.pause();window.speechSynthesis?.cancel();document.documentElement.lang=lang==='ml'?'ml':'en-IN';top();$('#main').innerHTML=view()==='overview'?overview():view()==='log'?fieldLog():regional();}
+let scanner=null,scannerLang='';
+function render(){
+ player?.pause();window.speechSynthesis?.cancel();document.documentElement.lang=lang==='ml'?'ml':'en-IN';top();
+ if(view()==='scan'){
+   if(scanner&&scannerLang===lang)return;
+   const previous=scanner?.snapshot();scanner?.dispose();scannerLang=lang;
+   scanner=mountScanner($('#main'),{tr,icon,resizePhoto,notify,previous,saveNote:()=>actions('scan-note').catch(handleError)});
+   return;
+ }
+ scanner?.dispose();scanner=null;
+ $('#main').innerHTML=view()==='overview'?overview():view()==='log'?fieldLog():regional();
+}
 function field(label,input,wide=false){return '<label class="field '+(wide?'wide':'')+'">'+label+input+'</label>';}
 function form(name,contents,label){return '<form class="formgrid" id="'+name+'">'+contents+'<div class="wide actions"><button class="btn primary" type="submit">'+icon('check')+label+'</button></div></form>';}
 function chooseFields(){
@@ -81,8 +94,8 @@ function readingForm(){
  const inputs=metricKeys.map(key=>field(info[key][0]+' ('+info[key][1]+')','<input type="number" name="'+key+'" step="0.1" min="'+ranges[key][0]+'" max="'+ranges[key][1]+'" '+(['air','humidity'].includes(key)?'required':'')+'>')).join('');
  modal(tr('Log canopy reading','അളവ് രേഖപ്പെടുത്തൂ'),form('reading-form',field(tr('Date and time','തീയതിയും സമയവും'),'<input type="datetime-local" name="time" value="'+localDate()+'" max="'+localDate()+'" required>',true)+inputs+'<p class="help wide">'+tr('Leaf wetness is the total wet hours in the last 24 hours. Leave unknown wetness or soil temperature blank.','കഴിഞ്ഞ 24 മണിക്കൂറിൽ ഇല നനഞ്ഞിരുന്ന ആകെ സമയം നൽകുക. ഇലനനവോ മണ്ണിലെ താപനിലയോ അറിയില്ലെങ്കിൽ ഒഴിച്ചിടാം.')+'</p>',tr('Save reading','അളവ് സൂക്ഷിക്കൂ')));}
 let draftPhoto=null,draftVision=null,photoVersion=0;
-function scoutForm(){draftPhoto=null;draftVision=null;photoVersion++;
- modal(tr('New scouting note','പുതിയ നിരീക്ഷണക്കുറിപ്പ്'),form('scout-form','<fieldset class="wide"><legend>'+tr('What did you see?','എന്താണ് കണ്ടത്?')+'</legend><div class="checks">'+Object.entries(symptomNames()).map(([k,v])=>'<label><input type="checkbox" name="tag" value="'+k+'">'+v+'</label>').join('')+'</div></fieldset>'+field(tr('Photo (optional)','ചിത്രം (ഐച്ഛികം)'),'<input type="file" id="photo-input" accept="image/*">',true)+'<div id="photo-review" class="wide"></div>'+field(tr('Field notes','നിരീക്ഷണങ്ങൾ'),'<textarea name="note" maxlength="600" rows="2"></textarea>',true),tr('Save note','കുറിപ്പ് സൂക്ഷിക്കൂ'))+'<details><summary>'+tr('On-device vision model','ഉപകരണത്തിലെ ചിത്രവിശകലന മോഡൽ')+'</summary><p class="help">'+tr('Load your trained YOLOv8 segmentation model to analyse photos on this device. Manual scouting works immediately.','ചിത്രങ്ങൾ വിലയിരുത്താൻ പരിശീലിപ്പിച്ച YOLOv8 മോഡൽ ചേർക്കുക. നേരിട്ടുള്ള നിരീക്ഷണം ഇപ്പോൾ തന്നെ രേഖപ്പെടുത്താം.')+'</p>'+btn('model',tr('Configure model','മോഡൽ സജ്ജീകരിക്കുക'),'camera')+'</details>');}
+function scoutForm(photo=null,analysis=null){draftPhoto=photo;draftVision=analysis;photoVersion++;
+ modal(tr('New scouting note','പുതിയ നിരീക്ഷണക്കുറിപ്പ്'),form('scout-form','<fieldset class="wide"><legend>'+tr('What did you see?','എന്താണ് കണ്ടത്?')+'</legend><div class="checks">'+Object.entries(symptomNames()).map(([k,v])=>'<label><input type="checkbox" name="tag" value="'+k+'">'+v+'</label>').join('')+'</div></fieldset>'+field(tr('Photo (optional)','ചിത്രം (ഐച്ഛികം)'),'<input type="file" id="photo-input" accept="image/*">',true)+'<div id="photo-review" class="wide"></div>'+field(tr('Field notes','നിരീക്ഷണങ്ങൾ'),'<textarea name="note" maxlength="600" rows="2"></textarea>',true),tr('Save note','കുറിപ്പ് സൂക്ഷിക്കൂ'))+'<details><summary>'+tr('On-device vision model','ഉപകരണത്തിലെ ചിത്രവിശകലന മോഡൽ')+'</summary><p class="help">'+tr('Load your trained YOLOv8 segmentation model to analyse photos on this device. Manual scouting works immediately.','ചിത്രങ്ങൾ വിലയിരുത്താൻ പരിശീലിപ്പിച്ച YOLOv8 മോഡൽ ചേർക്കുക. നേരിട്ടുള്ള നിരീക്ഷണം ഇപ്പോൾ തന്നെ രേഖപ്പെടുത്താം.')+'</p>'+btn('model',tr('Configure model','മോഡൽ സജ്ജീകരിക്കുക'),'camera')+'</details>');paintPhoto();}
 async function resizePhoto(file){if(!file||file.size>16*1024*1024)throw Error('photo');const image=await createImageBitmap(file);try{const scale=Math.min(1,1100/Math.max(image.width,image.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(image.width*scale));c.height=Math.max(1,Math.round(image.height*scale));c.getContext('2d').drawImage(image,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.8);}finally{image.close();}}
 function paintPhoto(){const box=$('#photo-review');if(!box)return;box.innerHTML=draftPhoto?'<img class="photo" src="'+(draftVision?.photo||draftPhoto)+'" alt="'+tr('Field observation','പാടത്തിലെ നിരീക്ഷണം')+'"><div class="btnrow">'+btn('analyse',tr('Analyse with my model','മോഡൽ ഉപയോഗിച്ച് പരിശോധിക്കുക'),'camera')+'</div>'+(draftVision?'<p class="help">'+esc(draftVision.text)+'</p>':''):'';}
 function detail(r){modal(tr('Scouting note','നിരീക്ഷണക്കുറിപ്പ്'),'<p class="meta">'+esc(when(r.time))+'</p>'+(r.photo?'<img class="photo" src="'+r.photo+'" alt="'+tr('Field photo','പാടത്തിന്റെ ചിത്രം')+'">':'')+'<p>'+esc((r.tags||[]).map(x=>symptomNames()[x]).join(', '))+'</p><p>'+esc(r.note)+'</p>'+(r.vision?'<p class="help">'+esc(r.vision)+'</p>':''));}
@@ -118,9 +131,10 @@ async function actions(a,b){
  if(a==='fields'){pending='';chooseFields();return;}
  if(a==='newfield'){newField();return;}
  if(a==='choose'){selected=b.dataset.id;await save('prefs',[{id:'selected',value:selected}]);logLimit=30;dialog.close();render();if(pending&&!isSample()){const next=pending;pending='';await actions(next,b);}return;}
- if(['reading','scout','sensor'].includes(a)&&isSample()){pending=a;if(fields.length)chooseFields();else newField();return;}
+ if(['reading','scout','sensor','scan-note'].includes(a)&&isSample()){pending=a;if(fields.length)chooseFields();else newField();return;}
  if(a==='reading')readingForm();
  if(a==='scout')scoutForm();
+ if(a==='scan-note'){const snap=scanner?.snapshot();if(snap?.photo)scoutForm(snap.photo,snap.analysis);}
  if(a==='sensor')sensorForm();
  if(a==='range'){hours=Number(b.dataset.n);render();}
  if(a==='filter'){filter=b.dataset.key;logLimit=30;render();}
@@ -147,7 +161,7 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!['new-field','
  if(!tags.length&&!note&&!draftPhoto){feedback(tr('Add a symptom, photo or note before saving.','സൂക്ഷിക്കാൻ ലക്ഷണമോ ചിത്രമോ കുറിപ്പോ ചേർക്കൂ.'));return;}
  if(tags.includes('none')&&tags.length>1){feedback(tr('Choose either visible symptoms or “No visible symptoms”.','ലക്ഷണങ്ങൾ അല്ലെങ്കിൽ “ലക്ഷണങ്ങൾ കണ്ടില്ല” തിരഞ്ഞെടുക്കൂ.'));return;}
  await mutate('rows',[{id:id(),field:selected,type:'scout',time:new Date().toISOString(),tags,note,photo:draftVision?.photo||draftPhoto,vision:draftVision?.text||null}]);}
- dialog.close();render();notify(tr('Saved to your field log.','പാടരേഖയിൽ സൂക്ഷിച്ചു.'));
+ dialog.close();if(f.id==='scout-form'&&view()==='scan')location.hash='log';render();notify(tr('Saved to your field log.','പാടരേഖയിൽ സൂക്ഷിച്ചു.'));
  }catch(err){handleError(err);}finally{submit.disabled=false;}});
 document.addEventListener('change',async e=>{const el=e.target;try{
  if(el.id==='metric'){metric=el.value;render();return;}

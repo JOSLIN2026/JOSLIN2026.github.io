@@ -6,6 +6,8 @@ An English and Malayalam field notebook for Kerala paddy farmers and Krishi Bhav
 
 ## Field workflows
 
+- **[Scan crop](https://joslin2026.github.io/skido-trap/#scan)** opens directly from Overview or Field log, including the sample field. Open the device camera and take a picture, or choose an existing image. Saving lets you choose or create a field. The scanner runs a locally installed paddy model automatically on a new picture. Without weights, you can collect photos and enter symptoms manually.
+
 - **Overview** shows the latest air temperature, humidity, leaf-wetness duration and soil temperature. Select a metric and a 24-hour or seven-day window to inspect its history.
 - **Field log** accepts manual readings, notes with several observed symptoms, and photos. The Malayalam advisory uses a local system voice when available and otherwise plays a bundled Malayalam clip. Photos are resized before storage.
 - **Regional view** groups current local fields by panchayat and scouting priority. Exchange summary JSON files for use across devices. Reports contain a random installation identifier, export time, panchayat, district and counts; they exclude farm names, individual measurements, notes and photographs. A newer report replaces the same installation’s earlier one. Reports expire after 24 hours. A field recorded on two different devices will be counted twice.
