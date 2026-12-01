@@ -1,0 +1,48 @@
+import json, struct, os, shutil, tempfile
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+from datetime import datetime,timezone
+now=lambda:datetime.now(timezone.utc).isoformat()
+root=Path(__file__).resolve().parents[2]
+work=tempfile.TemporaryDirectory()
+qa=Path(work.name)
+server=ThreadingHTTPServer(("127.0.0.1",0),partial(SimpleHTTPRequestHandler,directory=str(root)))
+Thread(target=server.serve_forever,daemon=True).start()
+def make_model():
+ def dtype():return {"type":"DT_FLOAT"}
+ def shape(dims):return {"dim":[{"size":str(x)} for x in dims]}
+ def const(name,dims):return {"name":name,"op":"Const","attr":{"dtype":dtype(),"value":{"tensor":{"dtype":"DT_FLOAT","tensorShape":shape(dims)}}}}
+ spec={"format":"graph-model","modelTopology":{"node":[{"name":"photo","op":"Placeholder","attr":{"dtype":dtype(),"shape":{"shape":shape([1,32,32,3])}}},const("head",[1,6,1]),const("proto",[1,4,4,1]),{"name":"boxes","op":"Identity","input":["head"],"attr":{"T":dtype()}},{"name":"masks","op":"Identity","input":["proto"],"attr":{"T":dtype()}}],"versions":{"producer":1}},"signature":{"inputs":{"photo":{"name":"photo:0","tensorShape":shape([1,32,32,3]),"dtype":"DT_FLOAT"}},"outputs":{"boxes":{"name":"boxes:0","tensorShape":shape([1,6,1]),"dtype":"DT_FLOAT"},"masks":{"name":"masks:0","tensorShape":shape([1,4,4,1]),"dtype":"DT_FLOAT"}}},"weightsManifest":[{"paths":["weights.bin"],"weights":[{"name":"head","shape":[1,6,1],"dtype":"float32"},{"name":"proto","shape":[1,4,4,1],"dtype":"float32"}]}]}
+ (qa/"model.json").write_text(json.dumps(spec));(qa/"weights.bin").write_bytes(struct.pack("<22f",.5,.5,.5,.5,.91,1,*([1]*16)))
+make_model()
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path=os.environ.get('CHROME_BIN') or shutil.which('google-chrome') or shutil.which('chromium'),args=['--no-sandbox','--disable-dev-shm-usage'])
+ c=b.new_context(viewport={'width':1340,'height':960},accept_downloads=True);pg=c.new_page();errs=[]
+ pg.on('pageerror',lambda e:errs.append(str(e)))
+ pg.goto(f'http://127.0.0.1:{server.server_port}/skido-trap/');expect(pg.get_by_text('Available offline on this device')).to_be_visible()
+ pg.screenshot(path=qa/'desktop.png');pg.get_by_role('button',name='7 days').click();pg.locator('#metric').select_option('air')
+ pg.get_by_role('button',name='Log reading').click();pg.get_by_label('Field name').fill('North plot');pg.get_by_label('Panchayat').fill('Tholur');pg.get_by_role('button',name='Save field').click()
+ for n,v in [('air','28'),('humidity','93'),('wet','11'),('soil','24')]:pg.locator(f'input[name={n}]').fill(v)
+ pg.get_by_role('button',name='Save reading').click();expect(pg.get_by_text('Inspect the field today')).to_be_visible()
+ pg.get_by_role('link',name='Field log',exact=True).click();pg.get_by_role('button',name='Import sensor data').click()
+ obj={"time":now(),"air":24,"humidity":72,"wet":2,"soil":None};data=json.dumps(obj).encode()
+ pg.locator('#sensor-file').set_input_files({'name':'test.json','mimeType':'application/json','buffer':data});expect(pg.locator('dialog')).not_to_be_visible();expect(pg.locator('.entries .entry')).to_have_count(2)
+ pg.get_by_role('button',name='Import sensor data').click();pg.locator('#sensor-file').set_input_files({'name':'test.json','mimeType':'application/json','buffer':data});expect(pg.locator('dialog')).not_to_be_visible();expect(pg.locator('.entries .entry')).to_have_count(2)
+ pg.get_by_role('button',name='Add scouting note').click();pg.get_by_label('Folded leaves').check();pg.get_by_label('Field notes').fill('Test inspection');pg.locator('#photo-input').set_input_files(root/'skido-trap/assets/icon-192.png');expect(pg.locator('#photo-review img')).to_be_visible()
+ pg.get_by_text('On-device vision model',exact=True).click();pg.get_by_role('button',name='Configure model').click();pg.locator('[data-configure] input[type=file]').set_input_files([qa/'model.json',qa/'weights.bin']);pg.locator('[data-configure] input:not([type=file])').fill('QA class');pg.get_by_role('button',name='Install model on this device').click()
+ expect(pg.locator('[data-configure] button')).to_have_text('Model installed',timeout=30000);pg.get_by_role('button',name='Analyse with my model').click();expect(pg.get_by_text('Model suggestions · QA class 91%')).to_be_visible(timeout=30000)
+ pg.get_by_role('button',name='Save note').click();expect(pg.locator('dialog')).not_to_be_visible();pg.get_by_role('button',name='Open note').click();expect(pg.get_by_text('Test inspection')).to_be_visible();pg.get_by_role('button',name='Close').click()
+ pg.get_by_role('link',name='Regional view').click();expect(pg.get_by_text('Tholur')).to_be_visible()
+ with pg.expect_download() as dl:pg.get_by_role('button',name='Export summary').click()
+ rpt=json.loads(Path(dl.value.path()).read_text());assert 'North plot' not in str(rpt) and 'Test inspection' not in str(rpt) and rpt['groups'][0]['routine']==1
+ rpt.update(id='671910a5-9f40-48c7-81cf-19810bfe9417');rpt['groups'][0]['routine']=2;pg.get_by_role('button',name='Import summary').click();pg.locator('#report-file').set_input_files({'name':'summary.json','mimeType':'application/json','buffer':json.dumps(rpt).encode()});expect(pg.locator('tbody td.count').first).to_have_text('3')
+ c.set_offline(True);pg.reload();expect(pg.locator('tbody td.count').first).to_have_text('3')
+ pg.get_by_role('link',name='Overview').click();expect(pg.get_by_role('heading',name='North plot')).to_be_visible();pg.get_by_role('button',name='മലയാളം').click();expect(pg.get_by_text('പാടത്തിലെ അളവുകൾ')).to_be_visible()
+ pg.set_viewport_size({'width':360,'height':780});pg.screenshot(path=qa/'mobile.png');assert pg.evaluate('document.documentElement.scrollWidth<=window.innerWidth')
+ result=pg.evaluate("""async()=>{const b=await(await fetch('./assets/audio/routine.mp3')).arrayBuffer();const ctx=new AudioContext();const a=await ctx.decodeAudioData(b);return a.duration;}""");assert result>3
+ assert not errs, errs
+ print('PASS: field creation, risk rules, file import, deduplication, photo storage, real tensor inference and mask rendering, regional aggregation, export, offline reload, Malayalam, mobile fit and audio decoding')
+ b.close()
