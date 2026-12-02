@@ -31,7 +31,8 @@ function download(name,obj){const url=URL.createObjectURL(new Blob([JSON.stringi
 async function refresh(){[fields,rows,reports,prefs]=await Promise.all(['fields','rows','reports','prefs'].map(readAll));}
 async function mutate(store,items){await save(store,items);await refresh();channel?.postMessage('update');}
 const scanLink=()=>'<a href="#scan" class="btn scan-link">'+icon('camera')+tr('Scan crop','വിള സ്കാൻ ചെയ്യൂ')+'</a>';
-const view=()=>['log','regional','scan'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
+const photoLink = () => '<a class="btn" href="#photos">' + icon('camera') + tr('Field photos','പാടത്തെ ചിത്രങ്ങൾ') + '</a>';
+const view=()=>['log','regional','scan','photos'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
 function top(){
  const tabs=[['overview',tr('Overview','അവലോകനം')],['log',tr('Field log','പാടരേഖ')],['regional',tr('Regional view','പ്രദേശങ്ങൾ')]];
  $('#top').innerHTML='<a class="brand" href="#overview"><img src="./assets/icon.svg" alt="">SKIDO-TRAP</a><nav aria-label="'+tr('Main navigation','പ്രധാന മെനു')+'">'+tabs.map(([key,label])=>'<a href="#'+key+'" '+(view()===key?'aria-current="page"':'')+'>'+icon(key)+label+'</a>').join('')+'</nav><button class="lang" data-act="language">'+icon('lang')+tr('മലയാളം','English')+'</button>';
@@ -51,7 +52,7 @@ function trend(data){
 }
 function overview(){
  const f=current(),readings=climate(),r=readings[0],k=risk(r),m=metricInfo();
- const hero='<section class="hero"><div><span class="pill"><i class="dot"></i>'+ (isSample()?tr('Sample field','മാതൃകാ പാടം'):tr('My field','എന്റെ പാടം'))+'</span><h1>'+fieldName(f)+'</h1><p>'+icon('pin')+esc(f.place)+' · '+esc(f.district)+', '+tr('Kerala','കേരളം')+'</p></div><div class="scan-links">'+scanLink()+btn('fields',tr('Switch field','പാടം മാറ്റുക'),'chev')+'</div></section>';
+ const hero='<section class="hero"><div><span class="pill"><i class="dot"></i>'+ (isSample()?tr('Sample field','മാതൃകാ പാടം'):tr('My field','എന്റെ പാടം'))+'</span><h1>'+fieldName(f)+'</h1><p>'+icon('pin')+esc(f.place)+' · '+esc(f.district)+', '+tr('Kerala','കേരളം')+'</p></div><div class="scan-links">'+scanLink()+photoLink()+btn('fields',tr('Switch field','പാടം മാറ്റുക'),'chev')+'</div></section>';
  const cards=metricKeys.map(key=>{const [label,unit,color,bg]=m[key];return '<article class="card"><div class="metriclabel"><span class="metricicon" style="color:'+color+';background:'+bg+'">'+icon(key)+'</span>'+label+'</div><div class="metricval">'+(r?.[key]??'—')+'<small>'+unit+'</small></div>'+spark(readings.slice(0,16).reverse().map(x=>x[key]).filter(v=>v!==null),color)+'</article>';}).join('');
  const trendBox='<section class="box"><div class="boxhead"><div><h2>'+tr('Canopy trends','കാലാവസ്ഥാ പ്രവണത')+'</h2></div><div class="range" aria-label="'+tr('Time range','കാലയളവ്')+'">'+[24,168].map(n=>'<button data-act="range" data-n="'+n+'" aria-pressed="'+(hours===n)+'" class="'+(hours===n?'active':'')+'">'+(n===24?tr('24 hours','24 മണിക്കൂർ'):tr('7 days','7 ദിവസം'))+'</button>').join('')+'</div></div><div class="chartkey"><i></i><select id="metric" class="selectlike" aria-label="'+tr('Chart measurement','ഗ്രാഫിലെ അളവ്')+'">'+metricKeys.map(key=>'<option value="'+key+'" '+(key===metric?'selected':'')+'>'+m[key][0]+' ('+m[key][1]+')</option>').join('')+'</select></div>'+trend(readings)+'</section>';
  const adv='<aside class="advice '+k+'"><div class="advtop">'+icon('leaf')+'<h2>'+tr('Field advisory','പാടത്തിനുള്ള നിർദേശം')+'</h2></div><h3>'+alertTitle(k)+'</h3>'+riskChip(k)+'<p>'+noteText(k)+'</p>'+btn('speak',tr('Listen in Malayalam','നിർദേശം കേൾക്കൂ'),'sound')+'</aside>';
@@ -60,8 +61,40 @@ function overview(){
 function listEntries(list){if(!list.length)return '<p class="empty">'+tr('No entries yet. Save a reading or a scouting note to start this field’s history.','പാടരേഖ തുടങ്ങാൻ ഒരു അളവോ നിരീക്ഷണക്കുറിപ്പോ ചേർക്കുക.')+'</p>';
  return list.map(r=>{const reading=r.type==='reading',sym=symptomNames(),key=reading?'humidity':'camera';return '<div class="entry"><span class="metricicon" style="background:#e9efdf;color:#3f6844">'+icon(key)+'</span><div><strong>'+typeName(r.type)+'</strong><div class="meta">'+esc(when(r.time))+' · '+(reading?esc(r.air+' °C / '+r.humidity+'% RH'):(r.tags||[]).map(x=>esc(sym[x])).join(', '))+'</div></div>'+(reading?'':'<button class="iconbtn end" data-act="detail" data-id="'+esc(r.id)+'" aria-label="'+tr('Open note','കുറിപ്പ് തുറക്കൂ')+'">'+icon('right')+'</button>')+'</div>';}).join('');}
 function fieldLog(){const f=current(),list=entries().filter(x=>filter==='all'||x.type===filter);
- return '<div class="pagehead split"><div><h1>'+tr('Field log','പാടരേഖ')+'</h1><p class="sub">'+fieldName(f)+' · '+(isSample()?tr('Sample data','മാതൃകാ ഡാറ്റ'):esc(f.place))+'</p></div>'+btn('fields',tr('Switch field','പാടം മാറ്റുക'),'chev')+'</div><section class="box"><div class="actions">'+scanLink()+btn('scout',tr('Add scouting note','നിരീക്ഷണം ചേർക്കൂ'),'camera','primary')+btn('reading',tr('Log reading','അളവ് ചേർക്കൂ'),'plus')+btn('sensor',tr('Import sensor data','സെൻസർ ഡാറ്റ ചേർക്കൂ'),'usb')+'</div><div class="filters">'+[['all',tr('All entries','എല്ലാ രേഖകളും')],['reading',tr('Readings','അളവുകൾ')],['scout',tr('Scouting','നിരീക്ഷണങ്ങൾ')]].map(([key,name])=>'<button class="chip '+(filter===key?'active':'')+'" data-act="filter" data-key="'+key+'" aria-pressed="'+(filter===key)+'">'+name+'</button>').join('')+'</div><div class="entries">'+listEntries(list.slice(0,logLimit))+'</div>'+(list.length>logLimit?btn('more',tr('Show more','കൂടുതൽ കാണൂ'),'chev'):'')+'</section>';}
+ return '<div class="pagehead split"><div><h1>'+tr('Field log','പാടരേഖ')+'</h1><p class="sub">'+fieldName(f)+' · '+(isSample()?tr('Sample data','മാതൃകാ ഡാറ്റ'):esc(f.place))+'</p></div>'+btn('fields',tr('Switch field','പാടം മാറ്റുക'),'chev')+'</div><section class="box"><div class="actions">'+scanLink()+(isSample()?photoLink():'')+btn('scout',tr('Add scouting note','നിരീക്ഷണം ചേർക്കൂ'),'camera','primary')+btn('reading',tr('Log reading','അളവ് ചേർക്കൂ'),'plus')+btn('sensor',tr('Import sensor data','സെൻസർ ഡാറ്റ ചേർക്കൂ'),'usb')+'</div><div class="filters">'+[['all',tr('All entries','എല്ലാ രേഖകളും')],['reading',tr('Readings','അളവുകൾ')],['scout',tr('Scouting','നിരീക്ഷണങ്ങൾ')]].map(([key,name])=>'<button class="chip '+(filter===key?'active':'')+'" data-act="filter" data-key="'+key+'" aria-pressed="'+(filter===key)+'">'+name+'</button>').join('')+'</div><div class="entries">'+listEntries(list.slice(0,logLimit))+'</div>'+(list.length>logLimit?btn('more',tr('Show more','കൂടുതൽ കാണൂ'),'chev'):'')+'</section>';}
 let logLimit=30;
+function fieldPhotos() {
+  const photos = [
+    {
+      file: 'paddy-field-2026-11-05.webp',
+      stamp: '2026-11-05T17:36:00+05:30',
+      date: tr('5 November 2026, 5:36 pm IST', '2026 നവംബർ 5, വൈകിട്ട് 5:36 IST'),
+      title: tr('Paddy field overview', 'നെൽപ്പാടത്തിന്റെ ദൃശ്യം'),
+      caption: tr('Standing water is visible between the rows of rice plants.', 'നെൽച്ചെടികളുടെ നിരകൾക്കിടയിൽ വെള്ളം കാണാം.')
+    },
+    {
+      file: 'paddy-leaves-2026-11-10.webp',
+      stamp: '2026-11-10T17:47:00+05:30',
+      date: tr('10 November 2026, 5:47 pm IST', '2026 നവംബർ 10, വൈകിട്ട് 5:47 IST'),
+      title: tr('Leaf scouting observation', 'ഇലകളിലെ നിരീക്ഷണം'),
+      caption: tr('Several rice leaves show yellowing and long, narrow holes. Cause unconfirmed.', 'ചില നെല്ലിലകളിൽ മഞ്ഞനിറവും നീണ്ട ഇടുങ്ങിയ ദ്വാരങ്ങളും കാണുന്നു. കാരണം സ്ഥിരീകരിച്ചിട്ടില്ല.')
+    }
+  ];
+
+  const cards = photos.map(photo => {
+    const path = './assets/' + photo.file;
+    return `<figure class="box field-photo">
+      <a href="${path}" aria-label="${esc(photo.title)}"><img src="${path}" alt="${esc(photo.title)}"></a>
+      <figcaption><time datetime="${photo.stamp}">${photo.date}</time>
+      <h2>${photo.title}</h2><p>${photo.caption}</p></figcaption>
+    </figure>`;
+  }).join('');
+
+  return `<div class="pagehead split"><div><h1>${tr('Field photos','പാടത്തെ ചിത്രങ്ങൾ')}</h1>
+    <p class="sub">${tr('Photographs and field observations by Joslin Joseph.', 'ജോസ്‌ലിൻ ജോസഫിന്റെ പാടത്തെ ചിത്രങ്ങളും നിരീക്ഷണങ്ങളും.')}</p>
+    </div><a class="btn" href="#overview">${tr('Overview','അവലോകനം')}</a></div>
+    <div class="field-photos">${cards}</div>`;
+}
 function regional(){
  const cutoff=Date.now()-86400000;
  const fresh=reports.filter(r=>Date.parse(r.time)>=cutoff&&r.id!==device);
@@ -79,7 +112,7 @@ function render(){
    return;
  }
  scanner?.dispose();scanner=null;
- $('#main').innerHTML=view()==='overview'?overview():view()==='log'?fieldLog():regional();
+ $('#main').innerHTML=view()==='overview'?overview():view()==='log'?fieldLog():view()==='photos'?fieldPhotos():regional();
 }
 function field(label,input,wide=false){return '<label class="field '+(wide?'wide':'')+'">'+label+input+'</label>';}
 function form(name,contents,label){return '<form class="formgrid" id="'+name+'">'+contents+'<div class="wide actions"><button class="btn primary" type="submit">'+icon('check')+label+'</button></div></form>';}
