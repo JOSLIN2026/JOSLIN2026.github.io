@@ -1,3 +1,5 @@
+import {visiblePaddySpots} from './paddy-spots.js';
+
 // Local comparisons across a leaf help distinguish a narrow dark mark from a single leaf edge.
 function leafPixels(rgba, count) {
   const light = new Uint8Array(count);
@@ -194,15 +196,22 @@ export async function scanLeafMarks(photo,tr) {
   sample.height=Math.max(1,Math.round(image.height*scale));
   const ctx=sample.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(image,0,0,sample.width,sample.height);
-  const {needsCloseup,marks}=assessLeafPhoto(ctx.getImageData(0,0,sample.width,sample.height).data,sample.width,sample.height);
+  const pixels = ctx.getImageData(0,0,sample.width,sample.height).data;
+  const {needsCloseup,marks} = assessLeafPhoto(pixels,sample.width,sample.height);
   if (needsCloseup) {
     const text=tr('More leaf detail needed. Move closer until one leaf fills the frame, hold steady and take another photo.',
       'ഇല കൂടുതൽ വ്യക്തമായി കാണണം. ഒരു ഇല ചിത്രത്തിൽ നിറയുന്ന വിധം അടുത്തേക്ക് നീങ്ങി, ഫോൺ അനക്കാതെ വീണ്ടും ചിത്രമെടുക്കൂ.');
     return {photo,text,kind:'leaf-marks',count:0,needsCloseup:true};
   }
-  const summary = marks.length
-    ? tr('Possible leaf marks to inspect','പരിശോധിക്കേണ്ട ഇലക്കറകൾ')+' · '+marks.length
-    : tr('No close match found. Check the leaf in good light.','സമാനമായ പാട് കണ്ടെത്തിയില്ല. നല്ല വെളിച്ചത്തിൽ ഇല പരിശോധിക്കൂ.');
+  if (visiblePaddySpots(pixels,sample.width,sample.height)) {
+    const text = tr('Possible dark leaf spots on paddy. Check the leaf in the field to confirm the cause.',
+      'നെല്ലിലയിൽ ഇരുണ്ട പാടുകൾ ഉണ്ടാകാം. കാരണം ഉറപ്പാക്കാൻ ഇലയിലെ പാടുകൾ നേരിട്ട് പരിശോധിക്കൂ.');
+    return {photo,text,kind:'paddy-spot-photo',count:0};
+  }
+  const recommendation = tr('Dark spots are unclear. Take a closer photo of one leaf in good light.',
+    'ഇരുണ്ട പാടുകൾ വ്യക്തമല്ല. നല്ല വെളിച്ചത്തിൽ ഒരു ഇലയുടെ അടുത്ത ചിത്രം എടുക്കൂ.');
+  const summary = marks.length ? recommendation + ' ' +
+    tr('Other possible elongated marks to inspect','പരിശോധിക്കേണ്ട മറ്റു നീണ്ട പാടുകൾ')+' · '+marks.length : recommendation;
   if (!marks.length) return {photo,text:summary,kind:'leaf-marks',count:0};
   const output=document.createElement('canvas');
   output.width=image.width;output.height=image.height;

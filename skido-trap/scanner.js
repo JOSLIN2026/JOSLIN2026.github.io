@@ -52,7 +52,7 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
     el('save').hidden=!photo||!!stream;
     el('save').disabled=busy;
     result.textContent=busy?tr('Analysing on this device…','ഈ ഉപകരണത്തിൽ ചിത്രം പരിശോധിക്കുന്നു…'):analysis?.text||'';
-    el('modelState').textContent=hasModel?tr('Your trained model is ready on this device.','ഈ ഉപകരണത്തിലെ മോഡൽ തയ്യാറാണ്.'):tr('Experimental scanner. It compares your photo with five marks outlined in Roboflow. Check each numbered area yourself. The cause needs field confirmation.','പരീക്ഷണ സ്കാനർ. റോബോഫ്ലോയിൽ അടയാളപ്പെടുത്തിയ അഞ്ച് ഇലക്കറകളുമായി ചിത്രം താരതമ്യം ചെയ്യും. നമ്പറുള്ള ഭാഗങ്ങൾ നേരിട്ട് പരിശോധിക്കൂ. കാരണം പാടത്ത് പരിശോധിച്ച് ഉറപ്പാക്കണം.');
+    el('modelState').textContent=hasModel?tr('Your trained model is ready on this device.','ഈ ഉപകരണത്തിലെ മോഡൽ തയ്യാറാണ്.'):tr('The scanner checks for visible dark spots on paddy leaves using field-photo examples. Numbered boxes, when shown, suggest elongated marks.','പാടത്തെ ചിത്രങ്ങളുടെ സഹായത്തോടെ നെല്ലിലയിലെ ഇരുണ്ട പാടുകൾ പരിശോധിക്കുന്നു. നമ്പറുള്ള ചതുരങ്ങൾ നീണ്ട പാടുകൾ ഉണ്ടാകാവുന്ന ഭാഗങ്ങൾ കാണിക്കുന്നു.');
   }
   function stopCamera(){
     stream?.getTracks().forEach(track=>track.stop());
