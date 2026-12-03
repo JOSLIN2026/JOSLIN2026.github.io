@@ -203,21 +203,24 @@ export async function scanLeafMarks(photo,tr) {
       'ഇല കൂടുതൽ വ്യക്തമായി കാണണം. ഒരു ഇല ചിത്രത്തിൽ നിറയുന്ന വിധം അടുത്തേക്ക് നീങ്ങി, ഫോൺ അനക്കാതെ വീണ്ടും ചിത്രമെടുക്കൂ.');
     return {photo,text,kind:'leaf-marks',count:0,needsCloseup:true};
   }
-  if (visiblePaddySpots(pixels,sample.width,sample.height)) {
-    const text = tr('Possible dark leaf spots on paddy. Check the leaf in the field to confirm the cause.',
-      'നെല്ലിലയിൽ ഇരുണ്ട പാടുകൾ ഉണ്ടാകാം. കാരണം ഉറപ്പാക്കാൻ ഇലയിലെ പാടുകൾ നേരിട്ട് പരിശോധിക്കൂ.');
-    return {photo,text,kind:'paddy-spot-photo',count:0};
-  }
-  const recommendation = tr('Dark spots are unclear. Take a closer photo of one leaf in good light.',
-    'ഇരുണ്ട പാടുകൾ വ്യക്തമല്ല. നല്ല വെളിച്ചത്തിൽ ഒരു ഇലയുടെ അടുത്ത ചിത്രം എടുക്കൂ.');
-  const summary = marks.length ? recommendation + ' ' +
-    tr('Other possible elongated marks to inspect','പരിശോധിക്കേണ്ട മറ്റു നീണ്ട പാടുകൾ')+' · '+marks.length : recommendation;
-  if (!marks.length) return {photo,text:summary,kind:'leaf-marks',count:0};
+  const spotted = visiblePaddySpots(pixels,sample.width,sample.height);
+  const finding = spotted
+    ? tr('Possible dark leaf spots on paddy. Check the leaf in the field to confirm the cause.',
+         'നെല്ലിലയിൽ ഇരുണ്ട പാടുകൾ ഉണ്ടാകാം. കാരണം ഉറപ്പാക്കാൻ ഇലയിലെ പാടുകൾ നേരിട്ട് പരിശോധിക്കൂ.')
+    : tr('Dark spots are unclear. Take a closer photo of one leaf in good light.',
+         'ഇരുണ്ട പാടുകൾ വ്യക്തമല്ല. നല്ല വെളിച്ചത്തിൽ ഒരു ഇലയുടെ അടുത്ത ചിത്രം എടുക്കൂ.');
+  // The photo classifier supplies a name. Only the independent elongated-mark
+  // detector supplies boxes, so label those separately in a combined result.
+  const boxes = spotted ? marks.filter(mark => mark.distance < 0.3) : marks;
+  const kind = spotted ? 'paddy-spot-photo' : 'leaf-marks';
+  if (!boxes.length) return {photo,text:finding,kind,count:0};
+  const summary = finding+' '+tr('Possible elongated marks in numbered boxes',
+    'നമ്പറുള്ള ചതുരങ്ങളിൽ നീണ്ട പാടുകൾ ഉണ്ടാകാം')+' · '+boxes.length;
   const output=document.createElement('canvas');
   output.width=image.width;output.height=image.height;
   const draw=output.getContext('2d');
   draw.drawImage(image,0,0);
-  markPhoto(draw,marks,image.width/sample.width,image.height/sample.height);
-  return {photo:output.toDataURL('image/jpeg',0.88),text:summary,kind:'leaf-marks',count:marks.length};
+  markPhoto(draw,boxes,image.width/sample.width,image.height/sample.height);
+  return {photo:output.toDataURL('image/jpeg',0.88),text:summary,kind,count:boxes.length};
 }
 

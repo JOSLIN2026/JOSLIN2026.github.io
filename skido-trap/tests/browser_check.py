@@ -24,9 +24,9 @@ with sync_playwright() as p:
  pg.on('pageerror',lambda e:errs.append(str(e)))
  pg.goto(f'http://127.0.0.1:{server.server_port}/skido-trap/');expect(pg.get_by_text('Available offline on this device')).to_be_visible()
  pg.get_by_role('link',name='Scan crop').click()
- expect(pg.get_by_text('Experimental scanner.',exact=False)).to_be_visible()
+ expect(pg.get_by_text('The scanner checks for visible dark spots',exact=False)).to_be_visible()
  pg.locator('[data-id=file]').set_input_files(root/'skido-trap/assets/paddy-leaves-2026-11-10.webp')
- expect(pg.get_by_text('Possible leaf marks to inspect',exact=False)).to_be_visible()
+ expect(pg.get_by_text('Possible elongated marks in numbered boxes',exact=False)).to_be_visible()
  pg.get_by_role('button',name='Show original').click()
  expect(pg.get_by_role('button',name='Show marks')).to_be_visible()
  # A whole-field view should ask for a closer photo instead of implying that no marks exist.
@@ -41,7 +41,7 @@ with sync_playwright() as p:
    return canvas.toDataURL('image/png').split(',')[1];
  }""")
  pg.locator('[data-id=file]').set_input_files({'name':'unmarked-pattern.png','mimeType':'image/png','buffer':base64.b64decode(pattern)})
- expect(pg.get_by_text('No close match found.',exact=False)).to_be_visible()
+ expect(pg.get_by_text('Dark spots are unclear.',exact=False)).to_be_visible()
  pg.get_by_role('button',name='Open camera').click()
  expect(pg.get_by_role('button',name='Take photo')).to_be_enabled()
  pg.get_by_role('button',name='Take photo').click()
