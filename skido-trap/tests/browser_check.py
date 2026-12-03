@@ -1,4 +1,4 @@
-import json, struct, os, shutil, tempfile
+import base64, json, struct, os, shutil, tempfile
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -24,7 +24,15 @@ with sync_playwright() as p:
  pg.on('pageerror',lambda e:errs.append(str(e)))
  pg.goto(f'http://127.0.0.1:{server.server_port}/skido-trap/');expect(pg.get_by_text('Available offline on this device')).to_be_visible()
  pg.get_by_role('link',name='Scan crop').click()
- expect(pg.get_by_text('Automatic disease identification needs',exact=False)).to_be_visible()
+ expect(pg.get_by_text('Experimental scanner.',exact=False)).to_be_visible()
+ pg.locator('[data-id=file]').set_input_files(root/'skido-trap/assets/paddy-leaves-2026-11-10.webp')
+ expect(pg.get_by_text('Possible leaf marks to inspect',exact=False)).to_be_visible()
+ pg.get_by_role('button',name='Show original').click()
+ expect(pg.get_by_role('button',name='Show marks')).to_be_visible()
+ blank_photo=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAU0lEQVR4nO3PQQ3AIADAQEAexpCDxYngcVnSU9DOc/f4s6UDXjWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaB9NgAB4PnXYtAAAAAASUVORK5CYII=')
+ pg.locator('[data-id=file]').set_input_files({'name':'plain-green.png','mimeType':'image/png','buffer':blank_photo})
+ expect(pg.get_by_text('No close match found.',exact=False)).to_be_visible()
+ expect(pg.get_by_role('button',name='Show original')).to_be_hidden()
  pg.get_by_role('button',name='Open camera').click()
  expect(pg.get_by_role('button',name='Take photo')).to_be_enabled()
  pg.get_by_role('button',name='Take photo').click()
@@ -44,7 +52,7 @@ with sync_playwright() as p:
  pg.get_by_role('button',name='Import sensor data').click();pg.locator('#sensor-file').set_input_files({'name':'test.json','mimeType':'application/json','buffer':data});expect(pg.locator('dialog')).not_to_be_visible();expect(pg.locator('.entries .entry')).to_have_count(2)
  pg.get_by_role('button',name='Add scouting note').click();pg.get_by_label('Folded leaves').check();pg.get_by_label('Field notes').fill('Test inspection');pg.locator('#photo-input').set_input_files(root/'skido-trap/assets/icon-192.png');expect(pg.locator('#photo-review img')).to_be_visible()
  pg.get_by_text('On-device vision model',exact=True).click();pg.get_by_role('button',name='Configure model').click();pg.locator('[data-configure] input[type=file]').set_input_files([qa/'model.json',qa/'weights.bin']);pg.locator('[data-configure] input:not([type=file])').fill('QA class');pg.get_by_role('button',name='Install model on this device').click()
- expect(pg.locator('[data-configure] button')).to_have_text('Model installed',timeout=30000);pg.get_by_role('button',name='Analyse with my model').click();expect(pg.get_by_text('Model suggestions · QA class 91%')).to_be_visible(timeout=30000)
+ expect(pg.locator('[data-configure] button')).to_have_text('Model installed',timeout=30000);pg.get_by_role('button',name='Check photo for marks').click();expect(pg.get_by_text('Model suggestions · QA class 91%')).to_be_visible(timeout=30000)
  pg.get_by_role('button',name='Save note').click();expect(pg.locator('dialog')).not_to_be_visible();pg.get_by_role('button',name='Open note').click();expect(pg.get_by_text('Test inspection')).to_be_visible();pg.get_by_role('button',name='Close').click()
  pg.get_by_role('link',name='Scan crop').click()
  pg.locator('[data-id=file]').set_input_files(root/'skido-trap/assets/icon-192.png')
