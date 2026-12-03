@@ -16,8 +16,10 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
         <button type="button" class="btn primary" hidden data-id="capture">${icon('camera')}${tr('Take photo','ചിത്രമെടുക്കൂ')}</button>
         <button type="button" class="btn" hidden data-id="stop">${tr('Close camera','ക്യാമറ അടയ്ക്കൂ')}</button>
         <button type="button" class="btn" data-id="pick">${tr('Choose photo','ചിത്രം തിരഞ്ഞെടുക്കൂ')}</button>
+        <button type="button" class="btn" data-id="sample">${tr('Try a field photo','മാതൃകാ ചിത്രം പരിശോധിക്കൂ')}</button>
         <input type="file" data-id="file" accept="image/*" hidden>
       </div>
+      <button type="button" class="btn" data-id="compare" hidden></button>
       <p class="help" data-id="cameraMessage" role="status"></p>
     </section>
     <section class="box"><h2>${tr('Photo analysis','ചിത്രവിശകലനം')}</h2>
@@ -27,28 +29,30 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
         <button type="button" data-id="analyse" class="btn primary" hidden>${tr('Analyse photo','ചിത്രം പരിശോധിക്കൂ')}</button>
         <button type="button" data-id="save" class="btn" hidden>${icon('log')}${tr('Add to field log','പാടരേഖയിൽ ചേർക്കൂ')}</button>
       </div>
-      <details><summary>${tr('Disease model settings','രോഗനിർണയ മോഡൽ ക്രമീകരണം')}</summary>
+      <details><summary>${tr('Optional trained model','പരിശീലിപ്പിച്ച മോഡൽ (ഐച്ഛികം)')}</summary>
         <button type="button" class="btn" data-id="configure">${tr('Configure model','മോഡൽ സജ്ജീകരിക്കുക')}</button>
       </details>
     </section></div>`;
   const el=name=>root.querySelector('[data-id="'+name+'"]');
   const feed=el('feed'), preview=el('photo'), status=el('cameraMessage'), result=el('result');
   let photo=previous?.photo||null, analysis=previous?.analysis||null, stream=null;
-  let active=true,generation=0,hasModel=false,busy=false;
+  let active=true,generation=0,hasModel=false,busy=false,showOriginal=false;
   function draw(){
     el('placeholder').hidden=!!(photo||stream);
     preview.hidden=!photo||!!stream;
-    if(photo)preview.src=analysis?.photo||photo;
+    if(photo)preview.src=showOriginal?photo:(analysis?.photo||photo);
+    el('compare').hidden=!analysis?.count||!!stream||busy;
+    el('compare').textContent=showOriginal?tr('Show marks','പാടുകൾ കാണൂ'):tr('Show original','യഥാർത്ഥ ചിത്രം കാണൂ');
     feed.hidden=!stream;
     el('open').hidden=!!stream;
     el('capture').hidden=el('stop').hidden=!stream;
     el('capture').disabled=!feed.videoWidth;
-    el('analyse').hidden=!photo||!hasModel||!!stream;
+    el('analyse').hidden=!photo||!!stream;
     el('analyse').disabled=busy;
     el('save').hidden=!photo||!!stream;
     el('save').disabled=busy;
     result.textContent=busy?tr('Analysing on this device…','ഈ ഉപകരണത്തിൽ ചിത്രം പരിശോധിക്കുന്നു…'):analysis?.text||'';
-    el('modelState').textContent=hasModel?tr('Your trained model is ready on this device.','ഈ ഉപകരണത്തിലെ മോഡൽ തയ്യാറാണ്.'):tr('Automatic disease identification needs a trained paddy model. You can still save the photo and record visible symptoms.','രോഗം തിരിച്ചറിയാൻ പരിശീലിപ്പിച്ച നെല്ലിന്റെ മോഡൽ ചേർക്കണം. ചിത്രവും കണ്ട ലക്ഷണങ്ങളും പാടരേഖയിൽ സൂക്ഷിക്കാം.');
+    el('modelState').textContent=hasModel?tr('Your trained model is ready on this device.','ഈ ഉപകരണത്തിലെ മോഡൽ തയ്യാറാണ്.'):tr('Experimental scanner. It compares your photo with five marks outlined in Roboflow. Check each numbered area yourself. The cause needs field confirmation.','പരീക്ഷണ സ്കാനർ. റോബോഫ്ലോയിൽ അടയാളപ്പെടുത്തിയ അഞ്ച് ഇലക്കറകളുമായി ചിത്രം താരതമ്യം ചെയ്യും. നമ്പറുള്ള ഭാഗങ്ങൾ നേരിട്ട് പരിശോധിക്കൂ. കാരണം പാടത്ത് പരിശോധിച്ച് ഉറപ്പാക്കണം.');
   }
   function stopCamera(){
     stream?.getTracks().forEach(track=>track.stop());
@@ -61,16 +65,16 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
   }
   async function analyse(){
     const version=++generation;
-    busy=true;draw();
+    busy=true;showOriginal=false;status.textContent='';draw();
     try{const next=await runVision(photo,tr);if(active&&version===generation)analysis=next;}
     catch(e){if(active&&version===generation)status.textContent=e.userMessage||tr('Analysis failed. Try another photo.','മറ്റൊരു ചിത്രം ഉപയോഗിച്ച് വീണ്ടും ശ്രമിക്കൂ.');}
     finally{if(active&&version===generation){busy=false;draw();}}
   }
   async function acceptPhoto(image){
-    photo=image;analysis=null;status.textContent='';draw();
+    photo=image;analysis=null;showOriginal=false;status.textContent='';draw();
     const version=generation;
     await checkModel().catch(()=>{});
-    if(active&&generation===version&&hasModel)await analyse();
+    if(active&&generation===version)await analyse();
   }
   el('open').onclick=async()=>{
     invalidate();const version=generation;
@@ -93,6 +97,16 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
     invalidate();await acceptPhoto(canvas.toDataURL('image/jpeg',.82));
   };
   el('pick').onclick=()=>el('file').click();
+  el('compare').onclick=()=>{showOriginal=!showOriginal;draw();};
+  el('sample').onclick=async()=>{
+    invalidate();draw();const version=generation;
+    try{
+      const response=await fetch('./assets/paddy-leaves-2026-11-10.webp');
+      if(!response.ok)throw Error('sample');
+      const image=await resizePhoto(await response.blob());
+      if(active&&generation===version)await acceptPhoto(image);
+    }catch{if(active&&generation===version)status.textContent=tr('The sample is unavailable. Choose a photo from this device.','മാതൃക ലഭ്യമല്ല. ഉപകരണത്തിലെ ഒരു ചിത്രം തിരഞ്ഞെടുക്കൂ.');}
+  };
   el('file').onchange=async e=>{
     const file=e.target.files[0];if(!file)return;
     e.target.value='';invalidate();draw();const version=generation;

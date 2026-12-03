@@ -1,5 +1,6 @@
 // Runs a user-supplied NHWC TensorFlow.js YOLOv8 segmentation graph locally.
 import {readAll,save,id} from './data.js';
+import {scanLeafMarks} from './leaf-marks.js';
 let runtimePromise;
 function runtime(){
  if(!runtimePromise)runtimePromise=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vendor/tf.min.js';script.onload=()=>resolve(window.tf);script.onerror=()=>{runtimePromise=null;reject(Error('runtime'));};document.head.append(script);});
@@ -48,7 +49,7 @@ export function candidates(values,anchors,labels,mask,unit){
  for(const a of out){if(!kept.some(b=>b.cls===a.cls&&overlap(a,b)>.45))kept.push(a);if(kept.length===30)break;}return kept;
 }
 export async function runVision(photo,tr){
- const config=(await readAll('prefs')).find(x=>x.id==='model');if(!config)throw userError(tr('Open “On-device vision model” below and install your trained model first.','താഴെയുള്ള മോഡൽ ക്രമീകരണം തുറന്ന് പരിശീലിപ്പിച്ച മോഡൽ ചേർക്കുക.'));
+ const config=(await readAll('prefs')).find(x=>x.id==='model');if(!config)return scanLeafMarks(photo,tr);
  let input,model,outputs;
  try{const tf=await runtime();await tf.ready();model=await tf.loadGraphModel(config.path);
  const img=new Image();img.src=photo;await img.decode();const size=config.size,scale=Math.min(size/img.width,size/img.height),w=Math.round(img.width*scale),h=Math.round(img.height*scale),dx=Math.floor((size-w)/2),dy=Math.floor((size-h)/2);

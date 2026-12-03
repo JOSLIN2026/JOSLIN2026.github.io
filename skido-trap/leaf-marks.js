@@ -1,0 +1,163 @@
+// Local comparisons across a leaf help distinguish a narrow dark mark from a single leaf edge.
+function leafPixels(rgba, count) {
+  const light = new Uint8Array(count);
+  const leafy = new Uint8Array(count);
+  for (let i = 0; i < count; i++) {
+    const r = rgba[4*i], g = rgba[4*i+1], b = rgba[4*i+2];
+    light[i] = (r + 2*g + b) / 4;
+    leafy[i] = g > 50 && g > b*1.2 && g >= r*0.80 && r > b*0.9;
+  }
+  return {light, leafy};
+}
+
+function findRidges(width, height, radius, light, leafy) {
+  const count = width * height;
+  const contrast = new Uint8Array(count);
+  const direction = new Int32Array(count);
+  const diag = Math.max(1, Math.round(radius / Math.SQRT2));
+  const offsets = [radius, radius*width, diag*(width+1), diag*(width-1)];
+  for (let y = radius; y < height-radius; y++) {
+    for (let x = radius; x < width-radius; x++) {
+      const i = y*width+x;
+      for (const delta of offsets) {
+        const a = i-delta, b = i+delta;
+        if (!leafy[a] || !leafy[b]) continue;
+        const darkerSide = Math.min(light[a], light[b]);
+        if (Math.abs(light[a]-light[b]) > 65) continue;
+        const diff = darkerSide-light[i];
+        if (diff < 15 || diff < darkerSide*0.15 || diff <= contrast[i]) continue;
+        contrast[i] = diff;
+        direction[i] = delta;
+      }
+    }
+  }
+  return {contrast, direction};
+}
+
+function components(rgba, width, height, radius, light, ridges) {
+  const {contrast, direction} = ridges;
+  const queue = new Int32Array(width * height);
+  const seen = new Uint8Array(queue.length);
+  const steps = [-width-1,-width,-width+1,-1,1,width-1,width,width+1];
+  const candidates = [];
+  for (let start = 0; start < queue.length; start++) {
+    if (!contrast[start] || seen[start]) continue;
+    let n=1, x0=width, y0=height, x1=0, y1=0;
+    let sx=0, sy=0, sxx=0, syy=0, sxy=0, centerR=0, centerG=0, centerB=0;
+    let sideR=0, sideG=0, sideB=0, relContrast=0;
+    queue[0] = start;
+    seen[start] = 1;
+    for (let read=0; read<n; read++) {
+      const i=queue[read], x=i%width, y=Math.floor(i/width);
+      x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y);
+      sx+=x; sy+=y; sxx+=x*x; syy+=y*y; sxy+=x*y;
+      const d=direction[i], a=(i-d)*4, b=(i+d)*4;
+      centerR+=rgba[i*4]; centerG+=rgba[i*4+1]; centerB+=rgba[i*4+2];
+      sideR+=(rgba[a]+rgba[b])/2; sideG+=(rgba[a+1]+rgba[b+1])/2; sideB+=(rgba[a+2]+rgba[b+2])/2;
+      relContrast+=contrast[i]/(light[i]+contrast[i]+1);
+      for (const step of steps) {
+        const j=i+step;
+        if (contrast[j] && !seen[j]) {seen[j]=1;queue[n++]=j;}
+      }
+    }
+    if (n<5 || n>2500) continue;
+    const cx=sx/n, cy=sy/n;
+    const xx=sxx/n-cx*cx, yy=syy/n-cy*cy, xy=sxy/n-cx*cy;
+    const spread=Math.hypot(xx-yy,2*xy);
+    const length=Math.sqrt(12*(xx+yy+spread)/2+1);
+    const thickness=Math.sqrt(Math.max(0,12*(xx+yy-spread)/2)+1);
+    const aspect=length/thickness;
+    if (length<4 || length>Math.min(170,Math.max(width,height)*0.38) || aspect<1.45 || aspect>13) continue;
+    const fill=n/(length*thickness);
+    if (fill<0.43 || thickness>radius*2) continue;
+    candidates.push({x0,y0,x1,y1,cx,cy,n,features:[
+      centerR/(centerG+1),centerB/(centerG+1),sideR/(sideG+1),sideB/(sideG+1),
+      sideG/(n*255),relContrast/n,Math.log(aspect),fill
+    ]});
+  }
+  return candidates;
+}
+
+function findRegions(rgba,width,height) {
+  const {light,leafy}=leafPixels(rgba,width*height);
+  return [3,6,12,22].flatMap(r=>components(rgba,width,height,r,light,findRidges(width,height,r,light,leafy)));
+}
+
+// Nearest-example features measured from the five Roboflow polygons (photos 07, 09 and 12).
+// Channels are relative to green. Shape uses log elongation and occupied area.
+const examples = [
+  [0.9799, 0.6826, 1.0126, 0.6579, 0.8843, 0.3684, 2.4421, 0.8095],
+  [0.6248, 0.3645, 0.7986, 0.4578, 0.7848, 0.3401, 2.1962, 0.8235],
+  [1.0404, 0.4257, 0.9927, 0.6224, 0.8369, 0.365, 1.7426, 0.8531],
+  [0.6545, 0.0995, 0.7144, 0.2506, 0.7573, 0.4074, 1.0983, 0.9383],
+  [0.87, 0.2989, 0.9043, 0.4997, 0.9734, 0.2941, 0.8209, 0.9213]
+];
+const tolerance = [0.12,0.13,0.10,0.12,0.16,0.16,0.72,0.30];
+function exampleDistance(features) {
+  let best = Infinity;
+  for (const example of examples) {
+    let squared = 0;
+    for (let i=0; i<example.length; i++) squared += ((features[i]-example[i])/tolerance[i])**2;
+    best = Math.min(best, squared);
+  }
+  return best;
+}
+
+function sameMark(a,b) {
+  const intersectX = Math.max(0,Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0)+1);
+  const intersectY = Math.max(0,Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0)+1);
+  const area = r=>(r.x1-r.x0+1)*(r.y1-r.y0+1);
+  return intersectX*intersectY > 0.35*Math.min(area(a),area(b));
+}
+
+export function suggestMarks(data,width,height) {
+  const regions=findRegions(data,width,height);
+  const candidates=regions.map(region=>({...region,distance:exampleDistance(region.features)}))
+    .filter(region=>region.distance<=1.65).sort((a,b)=>a.distance-b.distance);
+  const selected=[];
+  for (const region of candidates) {
+    if (selected.some(prior=>sameMark(prior,region))) continue;
+    selected.push(region);
+    if (selected.length===3) break;
+  }
+  return selected;
+}
+
+function markPhoto(context, marks, scaleX, scaleY) {
+  const unit=Math.max(1,Math.max(context.canvas.width,context.canvas.height)/650);
+  marks.forEach((mark,i)=>{
+    const x=Math.max(0,(mark.x0-4)*scaleX), y=Math.max(0,(mark.y0-4)*scaleY);
+    const w=(mark.x1+5)*scaleX-x, h=(mark.y1+5)*scaleY-y;
+    context.lineWidth=3*unit;context.strokeStyle='#23180e';context.strokeRect(x,y,w,h);
+    context.lineWidth=1.6*unit;context.strokeStyle='#ffbd4a';context.strokeRect(x,y,w,h);
+    const tag=Math.ceil(16*unit);
+    const tagX=Math.min(x,context.canvas.width-tag), tagY=y>=tag?y-tag:y+1;
+    context.fillStyle='#241a11';context.fillRect(tagX,tagY,tag,tag);
+    context.fillStyle='#fff3da';context.font='bold '+Math.round(12*unit)+'px sans-serif';
+    context.textAlign='center';context.textBaseline='middle';
+    context.fillText(String(i+1),tagX+tag/2,tagY+tag/2);
+  });
+}
+
+export async function scanLeafMarks(photo,tr) {
+  const image=new Image();
+  image.src=photo;
+  await image.decode();
+  const scale=Math.min(1,720/Math.max(image.width,image.height));
+  const sample=document.createElement('canvas');
+  sample.width=Math.max(1,Math.round(image.width*scale));
+  sample.height=Math.max(1,Math.round(image.height*scale));
+  const ctx=sample.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(image,0,0,sample.width,sample.height);
+  const marks=suggestMarks(ctx.getImageData(0,0,sample.width,sample.height).data,sample.width,sample.height);
+  const summary = marks.length
+    ? tr('Possible leaf marks to inspect','പരിശോധിക്കേണ്ട ഇലക്കറകൾ')+' · '+marks.length
+    : tr('No close match found. Check the leaf in good light.','സമാനമായ പാട് കണ്ടെത്തിയില്ല. നല്ല വെളിച്ചത്തിൽ ഇല പരിശോധിക്കൂ.');
+  if (!marks.length) return {photo,text:summary,kind:'leaf-marks',count:0};
+  const output=document.createElement('canvas');
+  output.width=image.width;output.height=image.height;
+  const draw=output.getContext('2d');
+  draw.drawImage(image,0,0);
+  markPhoto(draw,marks,image.width/sample.width,image.height/sample.height);
+  return {photo:output.toDataURL('image/jpeg',0.88),text:summary,kind:'leaf-marks',count:marks.length};
+}
