@@ -29,10 +29,19 @@ with sync_playwright() as p:
  expect(pg.get_by_text('Possible leaf marks to inspect',exact=False)).to_be_visible()
  pg.get_by_role('button',name='Show original').click()
  expect(pg.get_by_role('button',name='Show marks')).to_be_visible()
- blank_photo=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAU0lEQVR4nO3PQQ3AIADAQEAexpCDxYngcVnSU9DOc/f4s6UDXjWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaB9NgAB4PnXYtAAAAAASUVORK5CYII=')
- pg.locator('[data-id=file]').set_input_files({'name':'plain-green.png','mimeType':'image/png','buffer':blank_photo})
- expect(pg.get_by_text('No close match found.',exact=False)).to_be_visible()
+ # A whole-field view should ask for a closer photo instead of implying that no marks exist.
+ pg.locator('[data-id=file]').set_input_files(root/'skido-trap/assets/paddy-field-2026-11-05.webp')
+ expect(pg.get_by_text('More leaf detail needed.',exact=False)).to_be_visible()
  expect(pg.get_by_role('button',name='Show original')).to_be_hidden()
+ # A sufficiently detailed green pattern without an enclosed mark exercises the separate no-match state.
+ pattern=pg.evaluate("""() => {
+   const canvas=document.createElement('canvas'); canvas.width=480; canvas.height=384;
+   const ctx=canvas.getContext('2d'); ctx.fillStyle='#d7dce0'; ctx.fillRect(0,0,480,384);
+   ctx.fillStyle='#416e26'; for(let y=7;y<384;y+=41) ctx.fillRect(0,y,480,22);
+   return canvas.toDataURL('image/png').split(',')[1];
+ }""")
+ pg.locator('[data-id=file]').set_input_files({'name':'unmarked-pattern.png','mimeType':'image/png','buffer':base64.b64decode(pattern)})
+ expect(pg.get_by_text('No close match found.',exact=False)).to_be_visible()
  pg.get_by_role('button',name='Open camera').click()
  expect(pg.get_by_role('button',name='Take photo')).to_be_enabled()
  pg.get_by_role('button',name='Take photo').click()
@@ -80,3 +89,4 @@ with sync_playwright() as p:
  assert not errs, errs
  print('PASS: field creation, risk rules, file import, deduplication, photo storage, real tensor inference and mask rendering, regional aggregation, export, offline reload, Malayalam, mobile fit and audio decoding')
  b.close()
+

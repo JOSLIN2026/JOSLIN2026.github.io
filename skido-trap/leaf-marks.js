@@ -78,9 +78,47 @@ function components(rgba, width, height, radius, light, ridges) {
   return candidates;
 }
 
-function findRegions(rgba,width,height) {
-  const {light,leafy}=leafPixels(rgba,width*height);
-  return [3,6,12,22].flatMap(r=>components(rgba,width,height,r,light,findRidges(width,height,r,light,leafy)));
+// Look for a leaf blade that is large enough to inspect at the scanner's working resolution.
+// Edges in a small patch of a blade tend to share a direction. Distant rows of plants
+// can be green across the whole frame while offering little leaf-level detail.
+function hasResolvableLeaf(width, height, light, leafy) {
+  const tile = 24;
+  const cols = Math.floor(width / tile);
+  const rows = Math.floor(height / tile);
+  if (cols < 4 || rows < 4) return false;
+  const aligned = new Uint8Array(cols * rows);
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      let xx = 0, yy = 0, xy = 0, green = 0;
+      const left = col * tile, top = row * tile;
+      let count = 0;
+      for (let y = top + 2; y < top + tile - 2; y += 2) {
+        for (let x = left + 2; x < left + tile - 2; x += 2) {
+          const i = y * width + x;
+          const level = light[i] + 45;
+          const dx = (light[i + 2] - light[i - 2]) / level;
+          const dy = (light[i + 2 * width] - light[i - 2 * width]) / level;
+          xx += dx * dx;
+          yy += dy * dy;
+          xy += dx * dy;
+          green += leafy[i];
+          count++;
+        }
+      }
+      const energy = xx + yy;
+      if (green >= 0.30 * count && energy >= 0.17 ** 2 * count &&
+          Math.hypot(xx - yy, 2 * xy) >= 0.75 * energy) {
+        aligned[row * cols + col] = 1;
+      }
+      if (row < 3 || col < 3) continue;
+      let support = 0;
+      for (let dy = 0; dy < 4; dy++) {
+        for (let dx = 0; dx < 4; dx++) support += aligned[(row - dy) * cols + col - dx];
+      }
+      if (support >= 6) return true;
+    }
+  }
+  return false;
 }
 
 // Nearest-example features measured from the five Roboflow polygons (photos 07, 09 and 12).
@@ -110,8 +148,11 @@ function sameMark(a,b) {
   return intersectX*intersectY > 0.35*Math.min(area(a),area(b));
 }
 
-export function suggestMarks(data,width,height) {
-  const regions=findRegions(data,width,height);
+export function assessLeafPhoto(data,width,height) {
+  const {light,leafy}=leafPixels(data,width*height);
+  if (!hasResolvableLeaf(width,height,light,leafy)) return {needsCloseup:true, marks:[]};
+  const regions=[3,6,12,22].flatMap(radius=>
+    components(data,width,height,radius,light,findRidges(width,height,radius,light,leafy)));
   const candidates=regions.map(region=>({...region,distance:exampleDistance(region.features)}))
     .filter(region=>region.distance<=1.65).sort((a,b)=>a.distance-b.distance);
   const selected=[];
@@ -120,7 +161,11 @@ export function suggestMarks(data,width,height) {
     selected.push(region);
     if (selected.length===3) break;
   }
-  return selected;
+  return {needsCloseup:false, marks:selected};
+}
+
+export function suggestMarks(data,width,height) {
+  return assessLeafPhoto(data,width,height).marks;
 }
 
 function markPhoto(context, marks, scaleX, scaleY) {
@@ -149,7 +194,12 @@ export async function scanLeafMarks(photo,tr) {
   sample.height=Math.max(1,Math.round(image.height*scale));
   const ctx=sample.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(image,0,0,sample.width,sample.height);
-  const marks=suggestMarks(ctx.getImageData(0,0,sample.width,sample.height).data,sample.width,sample.height);
+  const {needsCloseup,marks}=assessLeafPhoto(ctx.getImageData(0,0,sample.width,sample.height).data,sample.width,sample.height);
+  if (needsCloseup) {
+    const text=tr('More leaf detail needed. Move closer until one leaf fills the frame, hold steady and take another photo.',
+      'ഇല കൂടുതൽ വ്യക്തമായി കാണണം. ഒരു ഇല ചിത്രത്തിൽ നിറയുന്ന വിധം അടുത്തേക്ക് നീങ്ങി, ഫോൺ അനക്കാതെ വീണ്ടും ചിത്രമെടുക്കൂ.');
+    return {photo,text,kind:'leaf-marks',count:0,needsCloseup:true};
+  }
   const summary = marks.length
     ? tr('Possible leaf marks to inspect','പരിശോധിക്കേണ്ട ഇലക്കറകൾ')+' · '+marks.length
     : tr('No close match found. Check the leaf in good light.','സമാനമായ പാട് കണ്ടെത്തിയില്ല. നല്ല വെളിച്ചത്തിൽ ഇല പരിശോധിക്കൂ.');
@@ -161,3 +211,4 @@ export async function scanLeafMarks(photo,tr) {
   markPhoto(draw,marks,image.width/sample.width,image.height/sample.height);
   return {photo:output.toDataURL('image/jpeg',0.88),text:summary,kind:'leaf-marks',count:marks.length};
 }
+
