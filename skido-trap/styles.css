@@ -22,3 +22,9 @@
 .field-photo time { font-size: .9rem; color: var(--mute); }
 .field-photo h2 { margin: 8px 0; }
 .field-photo p { margin: 0; line-height: 1.5; }
+
+.scan-frame{position:relative}
+.scan-frame [data-id="spotPicker"]{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:manipulation}
+.scan-frame [data-id="spotPicker"]:focus-visible{outline:3px solid #438b8b;outline-offset:-3px}
+
+.spot-detail{margin:12px 0}.spot-detail img{max-width:100%;height:auto;border-radius:8px}.spot-detail figcaption{font-size:.875rem;color:var(--mute);margin-top:4px}

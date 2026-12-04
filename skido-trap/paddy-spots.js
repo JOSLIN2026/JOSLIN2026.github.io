@@ -1,3 +1,5 @@
+import {spotEvidence} from './selected-spot.js';
+
 // Identify compact brown patches with greener leaf tissue on opposite sides.
 // All distances are measured on the scanner's 720-pixel working image.
 export function spotFeatures(pixels, width, height) {
@@ -134,7 +136,12 @@ const supportVectors = [
 export function visiblePaddySpots(pixels, width, height) {
   const {features, greenFraction, selected} = spotFeatures(pixels, width, height);
   const centralContrast = features[6];
-  if (greenFraction < 0.12 || (!selected.length && centralContrast < 0.28)) return false;
+  if (greenFraction < 0.12) return false;
+  const evidence = spotEvidence(pixels,width,height);
+  // Rounded beyond the training extremes (1.92 for spotted leaves,
+  // 3.87 for unclear views). Defer to the existing model between them.
+  if (evidence >= 4) return true;
+  if (evidence < 1.5 || (!selected.length && centralContrast < 0.28)) return false;
   const normalized = features.map((value, i) => (value-center[i])/scale[i]);
   let margin = intercept;
   let similarity = 0;

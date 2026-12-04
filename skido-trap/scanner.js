@@ -1,3 +1,4 @@
+import {inspectSelectedSpot,mountSpotPicker} from './selected-spot.js';
 import {readAll} from './data.js';
 import {modelSetup,runVision} from './vision.js';
 
@@ -10,6 +11,9 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
         <span data-id="placeholder">${icon('camera')}</span>
         <video hidden playsinline muted data-id="feed" aria-label="${tr('Camera preview','ക്യാമറ ദൃശ്യം')}"></video>
         <img hidden data-id="photo" alt="${tr('Selected crop photo','തിരഞ്ഞെടുത്ത വിളയുടെ ചിത്രം')}">
+        <svg data-id="spotPicker" hidden tabindex="0" role="button" aria-label="${tr('Select a point on the leaf. Use arrow keys to move and Enter to check.', 'ഇലയിൽ ഒരു ഭാഗം തിരഞ്ഞെടുക്കൂ. അമ്പടയാള കീകൾ ഉപയോഗിച്ച് നീക്കി എന്റർ അമർത്തൂ.')}">
+          <g fill="none"><circle r="11" stroke="#183023" stroke-width="4"/><circle r="11" stroke="white" stroke-width="2"/></g>
+        </svg>
       </div>
       <div class="btnrow">
         <button type="button" class="btn primary" data-id="open">${icon('camera')}${tr('Open camera','ക്യാമറ തുറക്കൂ')}</button>
@@ -19,12 +23,19 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
         <button type="button" class="btn" data-id="sample">${tr('Try a field photo','മാതൃകാ ചിത്രം പരിശോധിക്കൂ')}</button>
         <input type="file" data-id="file" accept="image/*" hidden>
       </div>
-      <button type="button" class="btn" data-id="compare" hidden></button>
+      <div class="btnrow">
+        <button type="button" class="btn" data-id="spot" aria-pressed="false" hidden>${tr('Check a spot','ഒരു പാട് പരിശോധിക്കൂ')}</button>
+        <button type="button" class="btn" data-id="compare" hidden></button>
+      </div>
       <p class="help" data-id="cameraMessage" role="status"></p>
     </section>
     <section class="box"><h2>${tr('Photo analysis','ചിത്രവിശകലനം')}</h2>
       <p data-id="modelState" class="help"></p>
       <p data-id="result" role="status"></p>
+      <figure class="spot-detail" data-id="detail" hidden>
+        <img data-id="detailPhoto" width="192" height="192" alt="${tr('Enlarged area around your selection','തിരഞ്ഞെടുത്ത ഭാഗത്തിന്റെ വലിയ ചിത്രം')}">
+        <figcaption>${tr('Selected area, enlarged','തിരഞ്ഞെടുത്ത ഭാഗം വലുതാക്കി കാണിക്കുന്നു')}</figcaption>
+      </figure>
       <div class="btnrow">
         <button type="button" data-id="analyse" class="btn primary" hidden>${tr('Analyse photo','ചിത്രം പരിശോധിക്കൂ')}</button>
         <button type="button" data-id="save" class="btn" hidden>${icon('log')}${tr('Add to field log','പാടരേഖയിൽ ചേർക്കൂ')}</button>
@@ -37,12 +48,21 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
   const feed=el('feed'), preview=el('photo'), status=el('cameraMessage'), result=el('result');
   let photo=previous?.photo||null, analysis=previous?.analysis||null, stream=null;
   let active=true,generation=0,hasModel=false,busy=false,showOriginal=false;
+  let picking=false;
+  const picker=mountSpotPicker(el('spotPicker'),{onPick:checkPoint,onCancel:cancelPicker});
+  function closePicker(){picking=false;picker.close();}
+  function cancelPicker(){closePicker();status.textContent='';draw();el('spot').focus();}
   function draw(){
     el('placeholder').hidden=!!(photo||stream);
     preview.hidden=!photo||!!stream;
-    if(photo)preview.src=showOriginal?photo:(analysis?.photo||photo);
-    el('compare').hidden=!analysis?.count||!!stream||busy;
-    el('compare').textContent=showOriginal?tr('Show marks','പാടുകൾ കാണൂ'):tr('Show original','യഥാർത്ഥ ചിത്രം കാണൂ');
+    if(photo)preview.src=(picking||showOriginal)?photo:(analysis?.photo||photo);
+    el('spot').hidden=!photo||!!stream;
+    el('spot').disabled=busy;
+    el('spot').setAttribute('aria-pressed',String(picking));
+    el('spot').textContent=picking?tr('Cancel selection','തിരഞ്ഞെടുക്കൽ റദ്ദാക്കൂ'):tr('Check a spot','ഒരു പാട് പരിശോധിക്കൂ');
+    const selectedPoint=analysis?.kind==='selected-spot';
+    el('compare').hidden=(!analysis?.count&&!selectedPoint)||!!stream||busy||picking;
+    el('compare').textContent=showOriginal?(selectedPoint?tr('Show selected point','തിരഞ്ഞെടുത്ത ഭാഗം കാണൂ'):tr('Show marks','പാടുകൾ കാണൂ')):tr('Show original','യഥാർത്ഥ ചിത്രം കാണൂ');
     feed.hidden=!stream;
     el('open').hidden=!!stream;
     el('capture').hidden=el('stop').hidden=!stream;
@@ -50,26 +70,48 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
     el('analyse').hidden=!photo||!!stream;
     el('analyse').disabled=busy;
     el('save').hidden=!photo||!!stream;
-    el('save').disabled=busy;
+    el('save').disabled=busy||picking;
     result.textContent=busy?tr('Analysing on this device…','ഈ ഉപകരണത്തിൽ ചിത്രം പരിശോധിക്കുന്നു…'):analysis?.text||'';
+    el('detail').hidden=!analysis?.detail||picking||busy||!!stream;
+    if(analysis?.detail)el('detailPhoto').src=analysis.detail;
     el('modelState').textContent=hasModel?tr('Your trained model is ready on this device.','ഈ ഉപകരണത്തിലെ മോഡൽ തയ്യാറാണ്.'):tr('The scanner checks for visible dark spots on paddy leaves using field-photo examples. Numbered boxes, when shown, suggest elongated marks.','പാടത്തെ ചിത്രങ്ങളുടെ സഹായത്തോടെ നെല്ലിലയിലെ ഇരുണ്ട പാടുകൾ പരിശോധിക്കുന്നു. നമ്പറുള്ള ചതുരങ്ങൾ നീണ്ട പാടുകൾ ഉണ്ടാകാവുന്ന ഭാഗങ്ങൾ കാണിക്കുന്നു.');
   }
   function stopCamera(){
     stream?.getTracks().forEach(track=>track.stop());
     stream=null;feed.srcObject=null;
   }
-  function invalidate(){generation++;busy=false;stopCamera();}
+  function invalidate(){generation++;busy=false;closePicker();stopCamera();}
   async function checkModel(){
     const prefs=await readAll('prefs');
     if(active){hasModel=prefs.some(p=>p.id==='model');draw();}
   }
   async function analyse(){
     const version=++generation;
-    busy=true;showOriginal=false;status.textContent='';draw();
+    closePicker();busy=true;showOriginal=false;status.textContent='';draw();
     try{const next=await runVision(photo,tr);if(active&&version===generation)analysis=next;}
     catch(e){if(active&&version===generation)status.textContent=e.userMessage||tr('Analysis failed. Try another photo.','മറ്റൊരു ചിത്രം ഉപയോഗിച്ച് വീണ്ടും ശ്രമിക്കൂ.');}
     finally{if(active&&version===generation){busy=false;draw();}}
   }
+  async function checkPoint(point){
+    if(!photo||!picking||busy)return;
+    const version=++generation;
+    closePicker();busy=true;showOriginal=false;status.textContent='';draw();
+    try{
+      const next=await inspectSelectedSpot(photo,point,tr);
+      if(active&&version===generation)analysis=next;
+    }catch{
+      if(active&&version===generation)status.textContent=tr('Could not check that point. Choose the photo again.','ആ ഭാഗം പരിശോധിക്കാനായില്ല. ചിത്രം വീണ്ടും തിരഞ്ഞെടുക്കൂ.');
+    }finally{
+      if(active&&version===generation){busy=false;draw();el('spot').focus();}
+    }
+  }
+  el('spot').onclick=()=>{
+    if(picking){cancelPicker();return;}
+    if(!photo||busy||stream)return;
+    picking=picker.open(preview);
+    if(picking)status.textContent=tr('Tap the mark on the leaf, or use the arrow keys and press Enter.','ഇലയിലെ പാടിൽ തൊടൂ. അല്ലെങ്കിൽ അമ്പടയാള കീകൾ ഉപയോഗിച്ച് നീക്കി എന്റർ അമർത്തൂ.');
+    draw();
+  };
   async function acceptPhoto(image){
     photo=image;analysis=null;showOriginal=false;status.textContent='';draw();
     const version=generation;
