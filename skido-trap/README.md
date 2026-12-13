@@ -1,5 +1,13 @@
 # SKIDO-TRAP
 
+## Canopy dashboard
+
+The site opens an English and Malayalam sensor dashboard. Choose a SKIDO-Home JSON or CSV export to view temperature, humidity, calculated VPD and available probe readings. Sensor exports stay in memory on this page. Reload to clear. The guides explain where to check for brown planthoppers and brown spots. The scouting rules are experimental. Consult a local expert to confirm a cause.
+
+[canopy.js](canopy.js) handles charts, file reading and the field guide. [canopy.css](canopy.css) styles the dashboard. [notebook.html](notebook.html) keeps the original scanner, samples, notes and regional reports. Saved notebook entries stay in browser storage. Live polling, the private YOLO detector and SQL storage run separately on the owner’s laptop.
+
+## Field notebook
+
 SKIDO-TRAP is an English and Malayalam field notebook for paddy farmers and Krishi Bhavan teams. A farmer can photograph a leaf, inspect a dark mark, save a scouting note and use field sensor readings to decide when to inspect the crop.
 
 [Open the field app](https://joslin2026.github.io/skido-trap/) · [Try the scanner](https://joslin2026.github.io/skido-trap/#scan)
@@ -18,7 +26,7 @@ For example, on one of our test photos, the whole-photo scan said “Dark spots 
 | --- | --- | --- |
 | Overview | Switch between the sample Tholur field and your own fields. Inspect 24-hour or 7-day trends and listen to the advisory in Malayalam. | The sample readings are generated for the demo. Your own dashboard reads the latest saved measurements. |
 | Scan crop | Photograph a paddy leaf, check the whole image or tap a mark. | JavaScript reads pixels on the device. The built-in scanner works as soon as the app loads. |
-| Field log | Save a photo, symptoms, notes or a manual reading. Import readings from an ESP32. | IndexedDB, the browser’s local database, keeps each entry with its field on that device. Clearing site data removes those records. |
+| Field log | Save a photo, symptoms or notes. Import readings from an ESP32. | IndexedDB, the browser’s local database, keeps each entry with its field on that device. Clearing site data removes those records. |
 | Regional view | See counts of fields by scouting priority in each panchayat. | Devices exchange summary JSON files. A report includes panchayat, district, counts, a random installation ID and export time. Photos, field names and notes stay on the device. A newer report from the same installation replaces the earlier one. Reports expire after 24 hours. Recording a field on two devices counts it twice. |
 | Offline use | Reopen the app in the field after the footer shows **Available offline on this device**. | A service worker caches the interface, scanner, sample images and Malayalam audio. |
 
@@ -67,7 +75,7 @@ The app records air temperature, relative humidity, hours of leaf wetness in the
 
 These are prototype scouting thresholds that still need local field validation. A multi-day outbreak forecast would require field validation of its own. [TNAU field reference for rice blast](https://agritech.tnau.ac.in/crop_protection/rice_diseases/rice_1.html)
 
-**Getting a reading into the app.** In **Field log**, enter a reading manually or open **Import sensor data**. A JSON file can hold one reading or an array of up to 5,000. Use °C for `air` and `soil`, percent for `humidity` and hours for `wet`. Use `null` for unavailable wetness or soil temperature. File timestamps need a timezone. Reimporting a field and timestamp updates its reading.
+**Getting a reading into the app.** In **Field log**, open **Import sensor data**. A JSON file can hold one reading or an array of up to 5,000. Use °C for `air` and `soil`, percent for `humidity` and hours for `wet`. Use `null` for unavailable wetness or soil temperature. File timestamps need a timezone. Reimporting a field and timestamp updates its reading.
 
 ```json
 {"time":"2026-12-01T07:30:00+05:30","air":27.4,"humidity":87,"wet":7.5,"soil":25.2}
@@ -79,7 +87,7 @@ These are prototype scouting thresholds that still need local field validation. 
 
 | Start here | What to look for |
 | --- | --- |
-| [index.html](index.html) and [styles.css](styles.css) | HTML sets up the page and loads the app. CSS controls the layout on a phone or computer. |
+| [notebook.html](notebook.html) and [styles.css](styles.css) | HTML sets up the page and loads the app. CSS controls the layout on a phone or computer. |
 | [app.js](app.js) | Start at `boot()`, then `render()`. The URL selects the screen. The file also connects sensor imports, notes and the field log. |
 | [scanner.js](scanner.js) | Follow `acceptPhoto()` → `analyse()` for an automatic scan, or `checkPoint()` after a tap. |
 | [vision.js](vision.js) | `runVision()` selects the built-in scanner or a custom model installed on the device. Only the custom path loads TensorFlow.js. |
@@ -98,3 +106,4 @@ python -m http.server 8000
 Open [the local app](http://localhost:8000/skido-trap/). Python serves the files for this local preview. On GitHub Pages the published app runs as static HTML, CSS and JavaScript. Camera, offline installation and USB features need HTTPS or localhost and browser support. When changing cached app assets, increment the cache version in `sw.js`.
 
 The [browser checks](tests/browser_check.py) exercise scanning, saving notes, sensor import and offline behaviour. They use Python and Playwright. The bundled TensorFlow.js 4.22.0 runtime uses the [Apache 2.0 licence](vendor/LICENSE.txt). The illustrative field photograph was generated for the project. The dated demo photos are field observations. The four offline Malayalam advisory clips were synthesised using eSpeak.
+

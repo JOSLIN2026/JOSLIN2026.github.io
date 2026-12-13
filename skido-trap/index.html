@@ -1,9 +1,79 @@
 <!doctype html>
 <html lang="en-IN">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#183b2c"><meta name="description" content="SKIDO-TRAP is an offline field notebook for monitoring Kerala paddy fields.">
-<title>SKIDO-TRAP · Paddy field monitor</title>
-<link rel="icon" href="./assets/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./assets/icon-192.png"><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./styles.css">
-<script type="module" src="./app.js"></script></head>
-<body><a class="skip" href="#main">Skip to content</a><header><div id="top" class="wrap"></div></header><main class="wrap" id="main"></main><footer><div class="wrap" id="foot"></div></footer><dialog id="dialog"><div id="inside"></div></dialog><div id="toast" role="status" aria-live="polite"></div><noscript>Enable JavaScript to open your field notebook.</noscript></body></html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123d2f">
+<link rel="manifest" href="./manifest.webmanifest"><title>SKIDO-TRAP · Canopy monitor</title>
+<link rel="icon" href="./assets/icon.svg">
+<link rel="stylesheet" href="./canopy.css">
+<script defer src="./canopy.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a href="./" class="brand"><img src="./assets/icon.svg" alt="">SKIDO<span>TRAP</span></a>
+  <nav>
+    <a class="selected" href="#" data-ml="തത്സമയം">Overview</a>
+    <button id="alerts" data-ml="നെൽപ്പാടം">Field guide</button>
+    <button class="scanner" data-ml="ഇല പരിശോധിക്കുക">Leaf scan</button>
+    <a href="./notebook.html" data-ml="പാടരേഖ">Field notebook <span aria-hidden="true">↗&#xfe0e;</span></a>
+  </nav>
+  <button id="language">മലയാളം</button>
+</div></header>
+<main class="wrap">
+  <section class="hero">
+    <div class="eyebrow"><span class="dot"></span><span id="status" role="status">Loading dashboard</span></div>
+    <h1 data-ml="നെൽപ്പാട നിരീക്ഷണം">Paddy field monitor</h1>
+    <p id="summary"></p>
+    <div class="row">
+      <button class="primary" id="setup">Open ESP32 file</button>
+      <button class="ghost scanner"><span data-icon="scan"></span><span data-ml="ഇല പരിശോധിക്കുക">Scan a leaf</span></button>
+    </div>
+  </section>
+  <section class="exportBar">
+    <div><b id="dataMode">Live station</b><small id="modeInfo"></small></div>
+    <div class="tools">
+     <button id="sourceSwitch" hidden>Show saved readings</button>
+     <button id="openFile" data-ml="ഫയൽ തിരഞ്ഞെടുക്കുക">Choose file</button>
+     <input id="sensorFile" type="file" accept=".json,.csv" hidden>
+    </div>
+    <div id="fileReport" role="status" hidden></div>
+  </section>
+  <div class="heading">
+    <h2 data-ml="സെൻസർ അളവുകൾ">Sensor readings</h2>
+    
+  </div>
+  <div id="cards"></div>
+  <div class="split">
+    <section class="panel trends">
+      <div class="heading"><h2 data-ml="മാറ്റങ്ങൾ">Canopy trends</h2>
+        <div class="seg" id="hours"><button>1h</button><button>6h</button><button class="active">24h</button></div>
+      </div>
+      <select id="metric" aria-label="Choose sensor"></select>
+      <div id="chart"></div><small id="stats"></small>
+    </section>
+    <section class="panel">
+      <div class="heading"><h2 data-ml="പാട പരിശോധന">Scouting checks</h2></div>
+      <div id="rules"></div>
+      <small data-ml="കാലാവസ്ഥ മാത്രം ഉപയോഗിച്ച് രോഗമോ കീടമോ ഉറപ്പിക്കാനാവില്ല.">Weather can prompt a field check. Confirm any pest or disease in person.</small>
+    </section>
+  </div>
+  <details id="sampleList" class="panel" hidden>
+    <summary data-ml="അവസാന അളവുകൾ">Latest samples</summary>
+    <div class="tableBox"><table><thead><tr><th>IST</th><th>Air °C</th><th>RH %</th><th>VPD kPa</th><th>Soil °C</th><th>Water °C</th><th>Plate</th></tr></thead><tbody id="sampleBody"></tbody></table></div>
+  </details>
+  <section class="guidePanel panel">
+    <div class="heading"><h2 data-ml="നെൽപ്പാടത്തിലെ ലക്ഷണങ്ങൾ">Rice field guide</h2><span class="pill" data-ml="പാടത്തിൽ പരിശോധിക്കുക">Field checks</span></div>
+    <div class="guideGrid">
+      <button class="guideButton" data-guide="brown_spot"><img alt="" src="./assets/paddy-field-2026-11-05.webp"><span><b data-ml="തവിട്ടുപുള്ളി">Brown spot</b><small data-ml="ഇലയിലെ പുള്ളികൾ താരതമ്യം ചെയ്യുക">Compare marks on a leaf</small></span><strong>→</strong></button>
+      <button class="guideButton" data-guide="bph"><img alt="" src="./assets/paddy-leaves-2026-11-10.webp"><span><b data-ml="തവിട്ടുനിറമുള്ള മുഞ്ഞ">Brown planthopper</b><small data-ml="നെൽച്ചുവട്ടിൽ എവിടെ നോക്കണം">Where to look on a tiller</small></span><strong>→</strong></button>
+    </div>
+  </section>
+  <footer><span id="sync"></span><a href="./notebook.html#photos" data-ml="ഫോട്ടോകൾ">Field photos ↗</a></footer>
+</main>
+
+<dialog id="guide">
+  <div class="heading"><h2 id="guideTitle"></h2><button class="close" aria-label="Close">×</button></div>
+  <div id="guideBody"></div>
+</dialog>
+</body></html>
