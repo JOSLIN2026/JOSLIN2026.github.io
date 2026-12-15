@@ -1,0 +1,29 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Start SKIDO",
+      "type": "shell",
+      "command": "python run.py",
+      "windows": {
+        "command": "cmd.exe /c Start-SKIDO.bat"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test database and sensors",
+      "type": "shell",
+      "command": "python -m unittest discover -s tests -v",
+      "problemMatcher": []
+    },
+    {
+      "label": "Build ESP32",
+      "type": "shell",
+      "command": "pio run",
+      "options": {
+        "cwd": "${workspaceFolder}/firmware"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

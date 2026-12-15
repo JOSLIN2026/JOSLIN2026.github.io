@@ -1,0 +1,47 @@
+# Local configuration and machine-specific state
+.env
+.env.*
+!.env.example
+**/wifi_config.h
+*.key
+*.pem
+*.log
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pio/
+.DS_Store
+# Never commit station data or notes
+backend/data/
+backup/Saved/
+*.sqlite*
+*.db*
+*.csv
+!firmware/fieldwork/visits.example.csv
+*.csv.tmp
+*.json
+!.vscode/*.json
+!training/trainargs.json
+# Keep private datasets, weights and training runs local
+*.pt
+*.pth
+*.onnx
+*.tflite
+*.bin
+*.zip
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.webp
+!assets/**/*.png
+!assets/**/*.webp
+models/*
+!models/README.md
+training/runs/
+training/review*/
+.ipynb_checkpoints/
+datasets/
+runs/

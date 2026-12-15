@@ -1,0 +1,21 @@
+{
+  "epochs": 36,
+  "imgsz": 416,
+  "batch": 8,
+  "workers": 0,
+  "freeze": 4,
+  "seed": 81,
+  "plots": false,
+  "amp": false,
+  "mosaic": 0.15,
+  "close_mosaic": 5,
+  "hsv_s": 0.22,
+  "hsv_h": 0.01,
+  "scale": 0.22,
+  "fliplr": 0.5,
+  "flipud": 0.25,
+  "optimizer": "AdamW",
+  "lr0": 0.00045,
+  "warmup_bias_lr": 0.005,
+  "patience": 15
+}

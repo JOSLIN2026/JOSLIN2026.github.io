@@ -1,236 +1,799 @@
-let wantHistory=false;
-'use strict';
-const $ = id => document.getElementById(id);
-let ml = localStorage.lang === 'ml', state, range = 24, busy = false;
-const tr = (en,mal) => ml ? mal : en;
-const time = ts => new Date(ts*1000).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});
-const icons={
- scan:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M6 12h12M9 8h6v8H9z',
- air:'M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0M12 9v9m-1-1h2',
- rh:'M12 2Q4 12 4 15a8 7 0 1 0 16 0Q20 12 12 2M8 15q0 3 3 3',
- vpd:'M2 8h11a3 3 0 1 0-3-3M2 12h17a3 3 0 1 1-2 5M4 16h6a3 3 0 1 1-3 3',
- wet:'M5 18C0 7 14 6 21 3Q22 24 6 19M3 22L15 10',
- water:'M2 8q2 -3 5 0t5 0t5 0t5 0M2 13q2 -3 5 0t5 0t5 0t5 0M2 18q2 -3 5 0t5 0t5 0t5 0',
- bell:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 4 4 0M12 2v1',
- download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5'
+// SKIDO-TRAP. GitHub Pages reads files locally. Only the Python app enables the station API.
+import { makeSnapshot, parseExport } from './frontend/readings.js';
+import { entries, attribution } from './frontend/rice-guide.js';
+import { icon } from './frontend/symbols.js';
+import { demo, readAll, save, id, districts } from './data.js';
+import { mountScanner } from './scanner.js';
+
+const $ = (name) => document.getElementById(name),
+  main = $('main');
+const station = document.documentElement.dataset.station === 'yes';
+const tr = (en, ml) => (lang === 'ml' ? ml : en),
+  label = (pair) => tr(...pair);
+const esc = (s) =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const stamp = (t) =>
+  new Date(t).toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'Asia/Kolkata',
+  }) + ' IST';
+const sampleData = makeSnapshot(demo().rows);
+let state = sampleData,
+  sample = true,
+  lang = 'en',
+  historyMode = false,
+  online = false,
+  remembered = false;
+let route = '',
+  scanner,
+  toastTimer,
+  range = 24,
+  metricIndex = 1,
+  stage = 0,
+  query = '',
+  epoch = 0;
+function notify(message) {
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($('toast').hidden = true), 4000);
+}
+function modal(title, body) {
+  $('inside').innerHTML = `<div class="heading"><h2 id="sheet-title">${esc(title)}</h2>
+   <button class="round" id="close" aria-label="${tr('Close', 'അടയ്ക്കൂ')}">${icon('x')}</button></div>${body}`;
+  $('close').onclick = () => $('sheet').close();
+  $('sheet').showModal();
+  $('sheet').scrollTop = 0;
+}
+$('sheet').onclick = (e) => {
+  if (e.target === $('sheet')) $('sheet').close();
 };
-function icon(name){return '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="'+icons[name]+'"/></svg>';}
-document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
-const hours = m => Math.floor(m/60)+'h '+m%60+'m';
-const titles = code => code==='bph'?tr('Brown planthopper','തവിട്ടുനിറമുള്ള മുഞ്ഞ'):tr('Brown spot','തവിട്ടുപുള്ളി');
-const label = s => ({waiting:tr('Waiting','കാത്തിരിക്കുന്നു'),monitor:tr('Tracking','നിരീക്ഷണം'),inspect:tr('Check field','പരിശോധിക്കുക')})[s];
-function metrics(){
- const soil = state?.latest?.probe === 'soil';
- return [
- ['air',tr('Air temperature','അന്തരീക്ഷ താപം'),'°C',1,'#a05524','#fff0dd','DHT20'],
- ['rh',tr('Humidity','ആർദ്രത'),'%',2,'#256990','#e7f4fc','DHT20 · RH'],
- ['vpd',tr('Canopy VPD','ബാഷ്പമർദ്ദ വ്യത്യാസം'),'kPa',3,'#6a5597','#f1edff',tr('From air + RH','താപവും ആർദ്രതയും')],
- [soil?'soil':'water',soil?tr('Soil temperature','മണ്ണിലെ താപം'):tr('Water temperature','ജല താപം'),'°C',soil?6:4,'#187a77','#def4ef','DS18B20'],
- ['wet_index',tr('Wetness index','നനവ് സൂചിക'),'/100',5,'#4c7529','#edf5df',tr('Calibrated plate','നനവ് സെൻസർ')]];
+const pref = (name, value) => save('prefs', [{ id: name, value }]);
+const back = () => `<a class="back" href="#home">${icon('arrow-left')}${tr('Home', 'ഹോം')}</a>`;
+function reading(key) {
+  const n = state.latest?.[key];
+  return n == null
+    ? '—'
+    : n.toFixed(key === 'vpd' ? 2 : key === 'adc' || key === 'wet_index' ? 0 : 1);
 }
-function translate(){
- document.documentElement.lang=ml?'ml':'en-IN';
- document.querySelectorAll('[data-ml]').forEach(el=>{el.dataset.en ??= el.textContent;el.textContent=ml?el.dataset.ml:el.dataset.en;});
- $('language').textContent=ml?'English':'മലയാളം';
- render();
+function origin() {
+  if (sample) return tr('Sample data', 'മാതൃകാ ഡാറ്റ');
+  if (state.historical) return tr('Saved readings', 'സൂക്ഷിച്ച അളവുകൾ');
+  return !online
+    ? tr('Station offline', 'സ്റ്റേഷൻ ഓഫ്‌ലൈൻ')
+    : state.config.error || state.now - state.latest.ts > 150
+      ? tr('Last reading', 'അവസാന അളവ്')
+      : tr('Live station', 'തത്സമയം');
 }
-function render(){
- const last=state?.latest,cfg=state?.config,age=last?state.now-last.ts:Infinity;
- const connected=cfg?.node,active=!state?.historical&&age>=0&&age<=180&&!cfg?.error;
- document.querySelector('.hero').classList.toggle('live',active && last?.vpd!=null);
- $('status').textContent=!state?tr('Server offline','സർവർ ലഭ്യമല്ല'):!connected?tr('Saved readings','ട്രാപ്പ് ബന്ധിപ്പിച്ചിട്ടില്ല'):cfg.error?tr('Sync failed','ഡാറ്റ കിട്ടുന്നില്ല'):!last?tr('Waiting for samples','അളവുകൾക്കായി കാത്തിരിക്കുന്നു'):!active?tr('Stale readings','പഴയ അളവുകൾ'):last.vpd==null?tr('Check DHT20','DHT20 പരിശോധിക്കുക'):tr('Live','തത്സമയം')+' · ESP32';
- $('summary').textContent=cfg?.error||(!state?tr('Start the Python server on your laptop.','സർവർ ഓണാക്കുക.'):last?tr('Last sample','അവസാന അളവ്')+' · '+time(last.ts)+' IST   /   '+state.total.toLocaleString('en-IN')+tr(' readings saved',' അളവുകൾ'):tr('Connect your ESP32 over Wi-Fi to start recording the canopy climate.','അളവുകൾ ശേഖരിക്കാൻ ESP32 വൈഫൈ വഴി ബന്ധിപ്പിക്കുക.'));
- $('setup').textContent=connected?tr('Trap settings','ക്രമീകരണം'):tr('Connect trap','ബന്ധിപ്പിക്കുക');
+const sensorNames = () => [
+  ['air', tr('Air temp', 'താപനില'), '°C', 1, '#ac5929', 'thermometer'],
+  ['rh', tr('Humidity', 'ഈർപ്പം'), '%', 2, '#00688c', 'droplets'],
+  ['soil', tr('Soil temp', 'മണ്ണിലെ ചൂട്'), '°C', 6, '#77582e', 'sprout'],
+  ['water', tr('Water temp', 'ജലത്തിലെ ചൂട്'), '°C', 4, '#008289', 'waves'],
+  ['vpd', 'VPD', 'kPa', 3, '#655598', 'wind'],
+  ['adc', tr('Rain plate', 'മഴ സെൻസർ'), 'ADC', 7, '#276fa0', 'cloud-rain'],
+  ['wet_index', tr('Wetness', 'ഇലനനവ്'), '/100', 5, '#467524', 'leaf'],
+];
+function metrics() {
+  return sensorNames().filter(
+    ([key, , , i]) =>
+      ['air', 'rh', 'vpd'].includes(key) ||
+      state.latest?.[key] != null ||
+      state.points.some((p) => p[i] != null),
+  );
+}
+function valueTile([key, title, unit, , , symbol]) {
+  return `<div class="value"><span>${icon(symbol)}${title}</span><strong>${reading(key)}<small>${unit}</small></strong></div>`;
+}
+function conditions() {
+  const sensors = metrics().slice(0, 3);
+  const inspect =
+    !sample && !state.historical && online && state.advice.some((a) => a.state === 'inspect');
+  return `<div class="sky">
+   <div class="sky-title"><h1>${tr('My paddy field', 'എന്റെ പാടം')}</h1><span class="source">${origin()}</span></div>
+   ${sample ? '' : `<p class="when">${stamp(state.latest.ts * 1000)}</p>`}
+   <div class="values">${sensors.map(valueTile).join('')}</div>
+   <a class="more" href="#field">${inspect ? tr('Field check due', 'പാടം പരിശോധിക്കൂ') : sample ? tr('Open my readings', 'അളവുകൾ തുറക്കൂ') : tr('View field details', 'കൂടുതൽ വിവരങ്ങൾ')}${icon('arrow-right')}</a>
+ </div>`;
+}
+function home() {
+  main.innerHTML = `<section id="conditions">${conditions()}</section>
+ <section class="leaf-check"><h2>${tr('Check a rice leaf', 'നെല്ലില പരിശോധിക്കൂ')}</h2>
+ <p>${tr('Take a photo to check for visible spots.', 'ഇലയിലെ പാടുകൾ കണ്ടെത്താൻ ഒരു ചിത്രം എടുക്കൂ.')}</p>
+ <a class="btn primary" href="#scan">${icon('camera')}${tr('Scan a leaf', 'സ്കാൻ ചെയ്യൂ')}</a></section>
+ <section class="preview"><div class="heading"><h2>${tr('Pests & diseases', 'കീടങ്ങളും രോഗങ്ങളും')}</h2>
+ <a class="more" href="#guide">${tr('View all', 'എല്ലാം')}${icon('arrow-right')}</a></div>
+ <div class="tiles">${entries.slice(0, 4).map(tile).join('')}</div></section>`;
+}
+const kind = (e) =>
+  [
+    tr('Insect pest', 'കീടം'),
+    tr('Fungal disease', 'കുമിൾ രോഗം'),
+    tr('Bacterial disease', 'ബാക്ടീരിയ രോഗം'),
+  ][e.type];
+const tile = (e) =>
+  `<button class="tile" data-guide="${e.key}"><img src="./assets/${e.img}.webp" alt=""><strong>${label(e.name)}</strong><small>${kind(e)}</small></button>`;
+function guide() {
+  const stages = [
+    tr('All stages', 'എല്ലാം'),
+    tr('Seedling', 'ഞാറ്'),
+    tr('Vegetative', 'വളർച്ച'),
+    tr('Flowering', 'പൂവിടൽ'),
+    tr('Ripening', 'മൂപ്പെത്തൽ'),
+  ];
+  const hint = tr('Search pests and diseases', 'കീടങ്ങളെയും രോഗങ്ങളെയും തിരയൂ');
+  main.innerHTML = `<h1>${tr('Field guide', 'പാടവഴികാട്ടി')}</h1><label class="find">${icon('search')}<input type="search" id="find" aria-label="${hint}" placeholder="${hint}" value="${esc(query)}"></label>
+ <div class="chips">${stages.map((s, i) => `<button data-stage="${i}" aria-pressed="${stage === i}">${s}</button>`).join('')}</div>
+ <div class="tiles catalogue" id="results" aria-live="polite"></div>`;
+  $('find').oninput = (e) => {
+    query = e.target.value;
+    filterGuide();
+  };
+  main.querySelectorAll('[data-stage]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        stage = +b.dataset.stage;
+        main
+          .querySelectorAll('[data-stage]')
+          .forEach((x) => x.setAttribute('aria-pressed', x === b));
+        filterGuide();
+      }),
+  );
+  filterGuide();
+}
+function filterGuide() {
+  const items = entries.filter(
+    (e) =>
+      (!stage || e.stages.includes(stage)) &&
+      [...e.name, kind(e)].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  $('results').innerHTML =
+    items.map(tile).join('') ||
+    `<p>${tr('No match. Try another stage or name.', 'മറ്റൊരു പേരോ വളർച്ചാ ഘട്ടമോ തിരഞ്ഞെടുക്കൂ.')}</p>`;
+}
+function detail(e) {
+  modal(
+    label(e.name),
+    `<img class="specimen" src="./assets/${e.img}.webp" alt="${label(e.name)}">
+ <small>${tr('Photo', 'ചിത്രം')} · ${attribution(e)} · WebP</small>
+ <h3>${tr('What to look for', 'എന്ത് ശ്രദ്ധിക്കണം')}</h3><p>${label(e.look)}</p>
+ <h3>${tr('In the field', 'പാടത്ത് ചെയ്യേണ്ടത്')}</h3><p>${label(e.next)}</p>
+ <a class="more" target="_blank" rel="noopener" href="${e.source}">${tr('Read the field reference', 'കൂടുതൽ വായിക്കൂ')}${icon('arrow-up-right')}</a>`,
+  );
+}
+main.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-guide]');
+  if (button) detail(entries.find((x) => x.key === button.dataset.guide));
+});
 
- $('sync').textContent=connected?connected+' · '+tr('Automatic sync every minute','ഓരോ മിനിറ്റിലും')+' · '+time(cfg.checked)+' IST':tr('SKIDO-TRAP   /   Local sensor dashboard','SKIDO-TRAP   /   സെൻസർ ഡാറ്റ');
- renderSource();
- const current = $('metric').value;
- $('metric').replaceChildren();
- $('cards').innerHTML=metrics().map(([key,name,unit,index,color,tint,hint])=>{
-   const value=last?.[key];
-   $('metric').add(new Option(name+' ('+unit+')',index));
-   if(index===4&&value==null)hint=last?.probe==='water'?tr('Check probe','പ്രോബ് പരിശോധിക്കുക'):tr('Optional probe','ഓപ്ഷണൽ പ്രോബ്');
-   if(index===5)hint=!last?.plate?tr('Optional plate','ഓപ്ഷണൽ സെൻസർ'):last.plate===1?'ADC '+(last.adc??'—')+' · '+tr('Calibrate','ക്രമീകരിക്കുക'):!last.validated?tr('Plate only','സെൻസർ മാത്രം'):last.wet==null?tr('No reading','ഡാറ്റയില്ല'):last.wet?tr('Wet','നനവ്'):tr('Dry','വരണ്ടത്');
-   return '<section class="card"><div class="label"><i style="--color:'+color+';--tint:'+tint+'">'+icon(index===5?'wet':index===6?'water':key)+'</i>'+name+'</div><div class="value">'+(value==null?'—':value.toFixed(index===3?2:index===5?0:1))+' <span class="unit">'+unit+'</span></div><small>'+hint+'</small></section>';
- }).join('');
- if([...$('metric').options].some(o=>o.value===current))$('metric').value=current;
- chart();
- const advice=state?.advice||[];
- $('rules').innerHTML=advice.map(a=>'<div class="rule"><div class="metrichead"><b>'+titles(a.rule)+'</b><span class="pill '+a.state+'">'+label(a.state)+'</span></div><p>'+(ml?a.ml:a.message)+'</p><small>'+(a.state!=='waiting'?hours(a.minutes)+' / '+(a.goal/60)+'h · ':'')+(a.rule==='bph'?tr('Low VPD','കുറഞ്ഞ VPD'):tr('Wet interval','നനവ്'))+'</small>'+(a.note?'<small>'+a.note+'</small>':'')+'<button class="explain" data-guide="'+a.rule+'">'+tr('How to check','എന്തുകൊണ്ട്?')+' →</button></div>').join('')||tr('Waiting for sensor service.','കാത്തിരിക്കുന്നു.');
+async function api(path, body) {
+  const opts =
+    body instanceof FormData
+      ? { method: 'POST', body }
+      : body
+        ? {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          }
+        : {};
+  const response = await fetch('./api/' + path, { cache: 'no-store', ...opts });
+  if (!response.ok) throw Error('API ' + response.status);
+  return response.json();
 }
-function chart(){
- const n=Number($('metric').value),metric=metrics().find(m=>m[3]===n),end=state?.now||0;
- let start=end-range*3600;
- if(state?.historical && state.points.length>1)start=Math.max(start,Math.min(end-180,state.points[0][0]));
- const points=(state?.points||[]).filter(p=>p[0]>=start&&p[n]!=null);
- $('stats').textContent='';
- if(points.length<2){
-  $('chart').innerHTML='<div class="empty"><strong>'+tr('Waiting for readings','അളവുകൾക്കായി കാത്തിരിക്കുന്നു')+'</strong>'+tr('Choose a SKIDO-Home JSON or CSV export with at least two readings.','രണ്ട് അളവുകൾ ലഭിക്കുമ്പോൾ ഗ്രാഫ് കാണാം.')+'</div>';
-  return;
- }
- const values=points.map(p=>p[n]),lo=Math.min(...values),hi=Math.max(...values);
- const pad=Math.max((hi-lo)*.15,n===3?.05:.5),top=hi+pad,bottom=lo-pad;
- const fmt=v=>v.toFixed(n===3?2:1),W=Math.max($('chart').clientWidth,245),H=210;
- const x=t=>49+(W-77)*(t-start)/(end-start),y=v=>12+160*(top-v)/(top-bottom);
- const line=points.map((p,i)=>(i&&p[0]-points[i-1][0]<95?'L':'M')+x(p[0]).toFixed(2)+' '+y(p[n]).toFixed(2)).join(' ');
- let markup='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+metric[1]+'" font-size="11" fill="#5f7468">';
- for(let i=0;i<5;i++){
-   const v=bottom+(top-bottom)*i/4;
-   markup+='<text x="42" y="'+(y(v)+4)+'" text-anchor="end">'+fmt(v)+'</text><path d="M49 '+y(v)+'H'+(W-28)+'" stroke="#e1ebe3"/>';
- }
- const ticks=W>420?4:2;
- for(let i=0;i<=ticks;i++){
-  const t=start+(end-start)*i/ticks;
-  markup+='<text text-anchor="middle" x="'+x(t)+'" y="198">'+new Date(t*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})+'</text>';
- }
- const p=points.at(-1);
- $('chart').innerHTML=markup+'<path d="'+line+'" stroke="'+metric[4]+'" stroke-width="2" stroke-linejoin="round" fill="none"/><circle cx="'+x(p[0])+'" cy="'+y(p[n])+'" r="4" fill="'+metric[4]+'"/></svg>';
- $('stats').textContent=tr('Range','പരിധി')+'   '+fmt(lo)+' – '+fmt(hi)+' '+metric[2]+'   ·   '+points.length+tr(' samples',' അളവുകൾ')+'   ·   IST';
-}
-function makeSnapshot(data=[]){
- const rows=data.map(r=>{
-   const vpd=r.air==null?null:Math.round(6108*Math.exp(17.27*r.air/(r.air+237.3))*(1-r.humidity/100))/10000;
-   return {ts:Date.parse(r.time)/1000,air:r.air,rh:r.humidity,soil:r.soil,water:r.water,vpd,probe:r.soil!=null?'soil':r.water!=null?'water':'off',wet_index:r.wet_index,adc:r.adc,plate:r.wet_index!=null?2:r.adc!=null?1:0};
- });
- const latest=rows.at(-1),now=latest?.ts||0;
- let minutes=0;
- for(let i=rows.length-1;i>=0;i--){
-  const r=rows[i],gap=i<rows.length-1?rows[i+1].ts-r.ts:60;
-  if(r.air==null||gap<45||gap>75||r.rh<80||r.air<22||r.air>34||r.vpd>.6)break;
-  minutes=Math.floor((now-r.ts)/60);
- }
- const advice=[
-  {rule:'bph',state:!latest?'waiting':minutes>=180?'inspect':'monitor',minutes,goal:180,
-   message:!latest?'Open a sensor export to check low VPD intervals.':minutes>=180?'The recorded interval reached the scouting threshold. Inspect tiller bases before drawing conclusions.':'At the last sample, the continuous low-VPD interval was under three hours.',
-   ml:!latest?'VPD പരിശോധിക്കാൻ സെൻസർ ഡാറ്റ തുറക്കുക.':minutes>=180?'രേഖപ്പെടുത്തിയ സമയത്ത് ഈർപ്പം കൂടി. നെൽച്ചുവടുകൾ പരിശോധിക്കുക.':'കുറഞ്ഞ VPD മൂന്ന് മണിക്കൂർ തികഞ്ഞിട്ടില്ല.'},
-  {rule:'brown_spot',state:'waiting',minutes:0,goal:480,
-   message:'A saved wetness total cannot verify an unbroken wet period. The live station needs a validated sensor.',
-   ml:'തുടർച്ചയായ ഇലനനവ് അളക്കാൻ പരിശോധിച്ച സെൻസർ ആവശ്യമാണ്.'}
- ];
- return {advice,latest,points:rows.filter(r=>now-r.ts<=86400).map(r=>[r.ts,r.air,r.rh,r.vpd,r.water,r.wet_index,r.soil]),historical:!!latest,config:{node:null},alerts:[],archive_count:rows.length,total:rows.length,now};
-}
-function refresh(){if(!state)state=makeSnapshot();render();}
-$('setup').onclick=()=>$('sensorFile').click();
-$('alerts').onclick=()=>document.querySelector('.guidePanel').scrollIntoView({behavior:'smooth'});
-document.querySelectorAll('.scanner').forEach(b=>b.onclick=()=>location.href='./notebook.html#scan');
-document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
-function followLink(){
- const hash=location.hash;
- if(['#scan','#log','#regional','#photos','#overview'].includes(hash))location.replace('./notebook.html'+hash);
-}
-window.addEventListener('hashchange',followLink);followLink();
-
-$('language').onclick=()=>{ml=!ml;localStorage.lang=ml?'ml':'en';translate();};
-$('hours').onclick=e=>{
- if(e.target.tagName!=='BUTTON')return;
- range=parseInt(e.target.textContent);
- $('hours').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b===e.target));chart();
-};
-$('metric').onchange=chart;
-window.addEventListener('resize',chart);
-function showGuide(rule){
- const hopper=rule==='bph';
- const guide=hopper?[
-   tr('Look just above the waterline at the base of several tillers. Check for small moving insects on the lower sheaths. Yellow patches alone have many possible causes.',
-      'വെള്ളത്തിന് തൊട്ടുമുകളിൽ പല നെൽച്ചുവടുകളും നോക്കുക. ഇലപ്പാളിയിൽ ചെറിയ കീടങ്ങളുണ്ടോ എന്ന് ശ്രദ്ധിക്കുക. മഞ്ഞനിറം മാത്രം തെളിവല്ല.'),
-   tr('Take a close-up of any insect and a wider photo of the affected patch. Use the field notebook to save your observations.',
-      'കീടത്തിന്റെ അടുത്ത ചിത്രവും പാടത്തിന്റെ ചിത്രവും എടുക്കുക. ഈ മോഡലിൽ കീടങ്ങളെ തിരിച്ചറിയാൻ കഴിയില്ല.'),
-   tr('Pilot rule · 3 continuous hours with air at 22–34 °C, humidity ≥80% and VPD ≤0.60 kPa. Low VPD only describes moist air.',
-      'പരീക്ഷണ നിയമം · 3 മണിക്കൂർ തുടർച്ചയായി 22–34 °C, ഈർപ്പം ≥80%, VPD ≤0.60 kPa. ഇത് കീടസാന്നിധ്യം ഉറപ്പിക്കില്ല.'),
-   'https://plantix.net/en/library/plant-diseases/600104/brown-planthopper/',
-   'https://www.agritech.tnau.ac.in/expert_system/paddy/cppests_BPH.html','TNAU'
- ]:[
-   tr('Look for distinct round or oval brown marks. Some have a paler centre or a yellow border. Compare nearby leaves and check whether the tissue is missing or discoloured.',
-      'വട്ടത്തിലോ നീണ്ട വട്ടത്തിലോ തവിട്ടുപുള്ളികൾ നോക്കുക. ചില പുള്ളികൾക്ക് തെളിഞ്ഞ നടുഭാഗമോ മഞ്ഞ അരികോ കാണാം. അടുത്തുള്ള ഇലകളും നോക്കുക.'),
-   tr('Photograph one leaf clearly and take a second photo of the whole plant. Compare the same spot on your next visit.',
-      'ഒരു ഇലയുടെ അടുത്ത ചിത്രവും ചെടി മുഴുവനുള്ള ചിത്രവും എടുക്കുക. അടുത്ത സന്ദർശനത്തിൽ അതേ സ്ഥലം പരിശോധിക്കുക.'),
-   tr('Pilot rule · 8 continuous wet hours with air at 16–36 °C and humidity ≥86%. The plate must be calibrated and checked against real leaves. Water temperature is shown for context.',
-      'പരീക്ഷണ നിയമം · 8 മണിക്കൂർ തുടർച്ചയായ നനവ്, 16–36 °C, ഈർപ്പം ≥86%. ഇലയുമായി താരതമ്യം ചെയ്ത സെൻസർ വേണം.'),
-   'https://plantix.net/en/library/plant-diseases/100064/brown-spot-of-rice/',
-   'https://www.knowledgebank.irri.org/training/fact-sheets/pest-management/diseases/item/brown-spot','IRRI'
- ];
- $('guideTitle').textContent=titles(rule);
- const current=state?.advice.find(a=>a.rule===rule);
- $('guideBody').innerHTML='<img alt="" src="'+(hopper?'./assets/paddy-leaves-2026-11-10.webp':'./assets/paddy-field-2026-11-05.webp')+'"><small>'+(hopper?tr('Rice plant for orientation. No insect identified.','നെൽച്ചെടിയുടെ ചിത്രം. കീടത്തെ തിരിച്ചറിഞ്ഞിട്ടില്ല.'):tr('Field view for context. Inspect individual leaves.','ഇലകൾ നേരിട്ട് പരിശോധിക്കുക.'))+'</small><h3>'+tr('What to look for','എന്താണ് നോക്കേണ്ടത്')+'</h3><p>'+guide[0]+'</p><h3>'+tr('What to do next','അടുത്ത പടി')+'</h3><p>'+guide[1]+' '+tr('Ask Krishi Bhavan to confirm the cause before treatment.','ചികിത്സയ്ക്ക് മുമ്പ് കൃഷിഭവനിൽ സ്ഥിരീകരിക്കുക.')+'</p><div class="tips"><b>'+tr('How the sensor alert works','സെൻസർ മുന്നറിയിപ്പ്')+'</b><div>'+guide[2]+'</div><p>'+(current?(ml?current.ml:current.message):'')+'</p></div><small>'+tr('Read more','കൂടുതൽ അറിയുക')+' · <a href="'+guide[3]+'" target="_blank" rel="noopener noreferrer">Plantix ↗</a> &nbsp; <a href="'+guide[4]+'" target="_blank" rel="noopener noreferrer">'+guide[5]+' ↗</a></small>';
- $('guide').showModal();$('guide').scrollTop=0;
-}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-guide]');if(b)showGuide(b.dataset.guide);});
-const portable=true;
-function renderSource(){
- const historical=!!state?.historical;
- $('sourceSwitch').hidden=!(state?.archive_count && state.config.node);
- $('sourceSwitch').textContent=historical?tr('Return to live','തത്സമയം'):tr('Saved readings','പഴയ അളവുകൾ');
- $('dataMode').textContent=historical?tr('Saved sensor readings','പഴയ സെൻസർ ഡാറ്റ'):tr('Live station','തത്സമയ സ്റ്റേഷൻ');
- $('modeInfo').textContent=tr('Open a SKIDO-Home JSON or CSV.','SKIDO-Home JSON അല്ലെങ്കിൽ CSV തുറക്കുക.');
- if(historical){
-   $('status').textContent=tr('History · Saved readings','പഴയ ഡാറ്റ · തത്സമയ മുന്നറിയിപ്പില്ല');
-   $('summary').textContent=tr('Recorded','രേഖപ്പെടുത്തി')+' · '+time(state.latest.ts)+' IST   /   '+state.total+tr(' saved readings',' അളവുകൾ');
-   $('sync').textContent=tr('Saved samples · No live claims','സൂക്ഷിച്ച അളവുകൾ');
- }
- const data=(state?.points||[]).slice(-20).reverse();
- $('sampleList').hidden=!data.length;
- $('sampleBody').replaceChildren();
- for(const [ts,a,r,v,w,k,s] of data){
-   const row=$('sampleBody').insertRow();
-   for(const val of [time(ts),a,r,v,s,w,k])row.insertCell().textContent=val??'—';
- }
- if(portable){
-   $('setup').textContent=tr('Open ESP32 file','സെൻസർ ഫയൽ തുറക്കുക');
-   $('sync').textContent=tr('Private to this tab · Clear by reloading','ഈ ടാബിൽ മാത്രം · പുതുക്കുമ്പോൾ മായും');
-   $('modeInfo').textContent=tr('JSON or CSV · Your sensor file stays in this tab.','ഫയൽ ഈ ടാബിൽ മാത്രം.');
-
-   if(!historical){
-    $('dataMode').textContent=tr('SKIDO-Home export','സെൻസർ ഫയൽ');
-    $('status').textContent=tr('Rice · Field companion','നെൽപ്പാടം');
-    $('summary').textContent=tr('View your saved readings, inspect a leaf or open the rice field guide.','സെൻസർ ഡാറ്റയും നെൽപ്പാടത്തിലെ ലക്ഷണങ്ങളും പരിശോധിക്കുക.');
-   }
- }
-}
-function parseExport(raw){
- const text=raw.replace(/^\uFEFF/,'').trim();
- let rows;
- if(text.startsWith('['))rows=JSON.parse(text);
- else {
-  const lines=text.split(/\r?\n/),cols=lines.shift().split(',');
-  if(!['time_utc','air_c','humidity_pct','probe_mode','probe_c'].every(k=>cols.includes(k)))throw Error('Choose a SKIDO-Home CSV or JSON export.');
-  rows=lines.filter(Boolean).map(l=>{
-   const fields=l.split(',');
-   if(fields.length!==cols.length)throw Error('Incomplete CSV row.');
-   const o=Object.fromEntries(cols.map((v,i)=>[v,fields[i]]));
-   const num=v=>!v?null:Number(v);
-   return {time:o.time_utc,air:num(o.air_c),humidity:num(o.humidity_pct),soil:o.probe_mode==='soil'?num(o.probe_c):null,water:o.probe_mode==='water'?num(o.probe_c):null,adc:num(o.plate_adc),wet_index:num(o.plate_index),wet:null};
-  });
- }
- if(!Array.isArray(rows)||!rows.length||rows.length>5000)throw Error('Use an export with 1 to 5,000 rows.');
- const data=new Map();
- for(const r of rows){
-  if(!r ||typeof r.time!=='string'||!/(Z|[+-]\d\d:\d\d)$/.test(r.time)||!Number.isFinite(Date.parse(r.time)))throw Error('A timestamp or timezone is missing.');
-  const clean={time:new Date(r.time).toISOString()};
-  for(const [name,min,max] of [['air',-10,65],['humidity',0,100],['soil',-55,125],['water',-55,125],['wet',0,24],['adc',0,4095],['wet_index',0,100]]){
-   const v=r[name]??null;
-   if(v!==null&&(!Number.isFinite(v)||v<min||v>max))throw Error('Invalid sensor value.');
-   clean[name]=v;
+let request = 0,
+  local = null;
+function setting(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
   }
-  if((clean.air===null)!==(clean.humidity===null)||(clean.air==null&&clean.water==null&&clean.soil==null&&clean.wet==null)||(clean.soil!=null&&clean.water!=null))throw Error('Incomplete or inconsistent sensor readings.');
-  if(data.has(clean.time)&&JSON.stringify(data.get(clean.time))!==JSON.stringify(clean))throw Error('Conflicting timestamps in this file.');
-  data.set(clean.time,clean);
- }
- return [...data.values()].sort((a,b)=>a.time.localeCompare(b.time));
 }
-$('sourceSwitch').onclick=()=>{wantHistory=!state.historical;refresh();};
-$('openFile').onclick=()=>$('sensorFile').click();
-$('sensorFile').onchange=async()=>{
- const f=$('sensorFile').files[0];if(!f)return;
- $('fileReport').hidden=false;
- try{
-   if(f.size>2000000)throw Error('Select a sensor export under 2 MB.');
-   const readings=parseExport(await f.text());
-   if(portable){
-     state=makeSnapshot(readings);render();
-     $('fileReport').textContent=tr('Loaded in this tab · ','ഫയൽ തുറന്നു · ')+readings.length;
-   }
- }catch(err){$('fileReport').textContent=err instanceof SyntaxError?'Invalid JSON. Choose your sensor export.':err.message;}
- finally{$('sensorFile').value='';}
+function reminders() {
+  if (
+    sample ||
+    state.historical ||
+    !online ||
+    !('Notification' in window) ||
+    Notification.permission !== 'granted' ||
+    setting('skido-alerts') !== 'yes'
+  )
+    return;
+  for (const a of state.advice.filter((x) => x.state === 'inspect')) {
+    const event = state.alerts.find((x) => x.rule === a.rule);
+    if (!event) continue;
+    const key = 'skido-event-' + a.rule;
+    const token = state.config.node + '@' + event.started;
+    if (setting(key) === token) continue;
+    try {
+      const note = new Notification('SKIDO-TRAP', { body: tr(a.message, a.ml), tag: key });
+      note.onclick = () => {
+        window.focus();
+        location.hash = 'field';
+        note.close();
+      };
+      localStorage.setItem(key, token);
+    } catch {}
+  }
+}
+async function refresh() {
+  const seq = ++request;
+  try {
+    const next = await api('dashboard?history=' + historyMode);
+    if (seq !== request) return;
+    online = true;
+    local = next;
+    sample = !next.latest;
+    state = sample ? sampleData : next;
+    reminders();
+  } catch {
+    if (seq !== request) return;
+    online = false;
+  }
+  if (route === 'home') $('conditions').innerHTML = conditions();
+  if (route === 'field') updateField();
+}
+function field() {
+  main.innerHTML = `${back()}<h1>${tr('Field conditions', 'പാടത്തെ കാലാവസ്ഥ')}</h1>
+ <section class="box import">
+   <button class="btn primary" id="openFile">${icon('file-up')}${tr('Open ESP32 file', 'ESP32 ഫയൽ തുറക്കൂ')}</button>
+   <input type="file" hidden id="file" accept=".csv,.json">
+   <span>${station ? tr('JSON or CSV · Imports go to SQLite on this laptop.', 'JSON / CSV · ഈ ലാപ്ടോപ്പിലെ SQLite-ൽ സൂക്ഷിക്കും.') : tr('JSON or CSV · Opens only in this tab.', 'JSON / CSV · ഈ ടാബിൽ മാത്രം തുറക്കും.')}</span>
+   <div id="storage"></div>
+ </section>
+ ${
+   station
+     ? `<section class="box"><form id="connect">
+ <label>${tr('ESP32 Wi-Fi address', 'ESP32 വൈഫൈ വിലാസം')}<input required id="address" placeholder="192.168.1.50" value="${esc(local?.config.node)}"></label>
+ <button class="btn">${tr('Connect', 'ബന്ധിപ്പിക്കൂ')}</button></form><p class="help" id="status"></p></section>`
+     : ''
+ }
+ <div id="dashboard"></div>`;
+  $('openFile').onclick = () => $('file').click();
+  $('file').onchange = async (event) => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 5000000) throw Error('size');
+      const rows = parseExport(await file.text());
+      if (station) {
+        await api('history', rows);
+        historyMode = true;
+        await refresh();
+      } else {
+        if (remembered) await pref('skido-history', null);
+        remembered = false;
+        state = makeSnapshot(rows);
+        sample = false;
+        if (route === 'field') updateField();
+        if (route === 'home') home();
+      }
+      notify(rows.length + tr(' readings opened', ' അളവുകൾ തുറന്നു'));
+    } catch {
+      notify(
+        tr(
+          'Could not open this file. Check the SKIDO format and timestamps.',
+          'ഫയൽ തുറക്കാനായില്ല. രൂപവും സമയവും പരിശോധിക്കൂ.',
+        ),
+      );
+    }
+  };
+  if (station)
+    $('connect').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api('connect', { address: $('address').value.trim() });
+        historyMode = false;
+        await refresh();
+      } catch {
+        notify(tr('Could not connect. Check the IP and Wi-Fi.', 'IP വിലാസവും വൈഫൈയും പരിശോധിക്കൂ.'));
+      }
+    };
+  updateField();
+}
+function updateField() {
+  const cfg = local?.config;
+  if (station) {
+    $('status').textContent = !online
+      ? tr('Cannot reach the laptop server.', 'സെർവറുമായി ബന്ധപ്പെടാനാകുന്നില്ല.')
+      : cfg?.error
+        ? tr(
+            'No response from the node. Check power and Wi-Fi.',
+            'നോഡിൽ നിന്ന് മറുപടിയില്ല. വൈഫൈയും പവറും പരിശോധിക്കൂ.',
+          )
+        : cfg?.node
+          ? cfg.node + ' · ' + tr('Collecting in the background', 'അളവുകൾ ശേഖരിക്കുന്നു')
+          : tr('Use the address from Serial Monitor.', 'സീരിയൽ മോണിറ്ററിലെ വിലാസം നൽകൂ.');
+    $('storage').innerHTML =
+      `${local?.archive_count && cfg?.node ? `<button class="btn" id="switch">${local.historical ? tr('Show station', 'തത്സമയം') : tr('Show saved readings', 'സൂക്ഷിച്ചവ')}</button>` : ''}
+   ${sample ? '' : `<a class="more" href="./api/readings.csv?history=${!!state.historical}" download>${icon('download')}${tr('Download CSV', 'CSV ഡൗൺലോഡ്')}</a>`}`;
+    if ('Notification' in window && window.isSecureContext) {
+      const btn = document.createElement('button');
+      btn.className = 'more';
+      const on = setting('skido-alerts') === 'yes' && Notification.permission === 'granted';
+      btn.textContent = on
+        ? tr('Turn off field alerts', 'അറിയിപ്പുകൾ നിർത്തൂ')
+        : tr('Enable field alerts', 'അറിയിപ്പുകൾ ഓണാക്കൂ');
+      btn.onclick = async () => {
+        try {
+          if (!on && (await Notification.requestPermission()) !== 'granted') {
+            notify(tr('Allow notifications in this browser first.', 'ബ്രൗസറിൽ അറിയിപ്പുകൾ അനുവദിക്കൂ.'));
+            return;
+          }
+          localStorage.setItem('skido-alerts', on ? 'no' : 'yes');
+          if (route === 'field') updateField();
+          reminders();
+        } catch {
+          storageIssue();
+        }
+      };
+      $('storage').append(btn);
+    }
+    if ($('switch'))
+      $('switch').onclick = () => {
+        historyMode = !local.historical;
+        refresh();
+      };
+  } else {
+    $('storage').innerHTML = sample
+      ? ''
+      : `<button class="more" id="keep">${remembered ? tr('Forget saved copy', 'സൂക്ഷിച്ച പകർപ്പ് നീക്കൂ') : tr('Remember on this device', 'ഇവിടെ സൂക്ഷിക്കൂ')}</button>
+   <button class="more" id="clear">${tr('Close file', 'ഫയൽ അടയ്ക്കൂ')}</button>`;
+    if (!sample) {
+      main.querySelector('.import span').textContent = remembered
+        ? tr('A copy is saved in this browser.', 'ഒരു പകർപ്പ് ഈ ബ്രൗസറിൽ സൂക്ഷിച്ചിട്ടുണ്ട്.')
+        : tr('This file is open only in this tab.', 'ഈ ടാബിൽ മാത്രം തുറന്നിരിക്കുന്നു.');
+      $('keep').onclick = async () => {
+        try {
+          await pref(
+            'skido-history',
+            remembered
+              ? null
+              : state.rows.map((r) => ({
+                  time: new Date(r.ts * 1000).toISOString(),
+                  air: r.air,
+                  humidity: r.rh,
+                  soil: r.soil,
+                  water: r.water,
+                  adc: r.adc,
+                  wet_index: r.wet_index,
+                })),
+          );
+          remembered = !remembered;
+          updateField();
+          notify(
+            remembered
+              ? tr('Saved in this browser', 'ബ്രൗസറിൽ സൂക്ഷിച്ചു')
+              : tr('Saved copy removed', 'പകർപ്പ് നീക്കി'),
+          );
+        } catch {
+          notify(tr('Browser storage unavailable', 'സംഭരണം ലഭ്യമല്ല'));
+        }
+      };
+      $('clear').onclick = async () => {
+        try {
+          if (remembered) await pref('skido-history', null);
+        } catch {
+          notify(tr('Unable to clear storage', 'പകർപ്പ് നീക്കാനായില്ല'));
+          return;
+        }
+        remembered = false;
+        sample = true;
+        state = sampleData;
+        updateField();
+      };
+    }
+  }
+  const list = metrics();
+  if (!list.some((m) => m[3] === metricIndex)) metricIndex = 1;
+  $('dashboard').innerHTML = `<section class="box">
+ <h2>${origin()}</h2><p class="sub">${sample ? tr('Open your export above to replace this example.', 'മുകളിൽ ഫയൽ തുറന്ന് നിങ്ങളുടെ അളവുകൾ കാണൂ.') : stamp(state.latest.ts * 1000) + ' · ' + state.total + tr(' readings', ' അളവുകൾ')}</p>
+ <div class="values all">${list.map(valueTile).join('')}</div>
+ ${state.latest.adc != null && state.latest.wet_index == null ? `<p class="help">${tr('The rain plate shows raw ADC. Calibrate the plate before interpreting wetness.', 'മഴ സെൻസർ ADC മൂല്യം മാത്രം കാണിക്കുന്നു. നനവ് അറിയാൻ ആദ്യം കാലിബ്രേറ്റ് ചെയ്യൂ.')}</p>` : ''}
+ </section>
+ <section class="box"><div class="heading"><h2>${tr('Trends', 'മാറ്റങ്ങൾ')}</h2>
+ <select id="metric" aria-label="${tr('Sensor', 'സെൻസർ')}">${list.map((m) => `<option value="${m[3]}" ${m[3] === metricIndex ? 'selected' : ''}>${m[1]} (${m[2]})</option>`).join('')}</select></div>
+ <div class="chips">${[1, 6, 24].map((n) => `<button data-range="${n}" aria-pressed="${n === range}">${n}${tr('h', ' മ.')}</button>`).join('')}</div><div id="chart"></div>
+ <span id="stats"></span></section>
+ ${
+   sample
+     ? ''
+     : `<section class="box"><h2>${tr('Field checks', 'പാടത്തെ പരിശോധന')}</h2><p class="sub">${tr('Experimental reminders to inspect plants. Confirm signs in the field.', 'പരീക്ഷണ ഘട്ടത്തിലെ സൂചനകൾ. പാടത്ത് നേരിട്ട് പരിശോധിച്ച് ഉറപ്പാക്കൂ.')}</p>
+ ${state.advice
+   .map((a) => {
+     const e = entries.find((x) => x.key === a.rule);
+     return e
+       ? `<article><button class="more" data-guide="${e.key}">${label(e.name)}${icon('chevron-right')}</button><p>${esc(tr(a.message, a.ml))}</p></article>`
+       : '';
+   })
+   .join('')}</section>`
+ }`;
+  $('metric').onchange = (e) => {
+    metricIndex = +e.target.value;
+    chart();
+  };
+  main.querySelectorAll('[data-range]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        range = +b.dataset.range;
+        main
+          .querySelectorAll('[data-range]')
+          .forEach((x) => x.setAttribute('aria-pressed', x === b));
+        chart();
+      }),
+  );
+  chart();
+}
+window.addEventListener('resize', () => {
+  if ($('chart')) chart();
+});
+function chart() {
+  const n = Number($('metric').value),
+    metric = metrics().find((m) => m[3] === n),
+    end = state?.now || 0;
+  let start = end - range * 3600;
+  if (state?.historical && state.points.length > 1)
+    start = Math.max(start, Math.min(end - 180, state.points[0][0]));
+  const points = (state?.points || []).filter((p) => p[0] >= start && p[n] != null);
+  $('stats').textContent = '';
+  if (points.length < 2) {
+    $('chart').innerHTML =
+      '<div class="empty"><strong>' +
+      tr('Too few readings in this interval', 'അളവുകൾക്കായി കാത്തിരിക്കുന്നു') +
+      '</strong>' +
+      tr('Try a longer interval or a different sensor.', 'രണ്ട് അളവുകൾ ലഭിക്കുമ്പോൾ ഗ്രാഫ് കാണാം.') +
+      '</div>';
+    return;
+  }
+  const values = points.map((p) => p[n]),
+    lo = Math.min(...values),
+    hi = Math.max(...values);
+  const pad = Math.max((hi - lo) * 0.15, n === 3 ? 0.05 : 0.5),
+    top = hi + pad,
+    bottom = [2, 3, 5, 7].includes(n) ? Math.max(0, lo - pad) : lo - pad;
+  const fmt = (v) => v.toFixed(n === 3 ? 2 : n === 7 && hi - lo > 8 ? 0 : 1),
+    W = Math.max($('chart').clientWidth, 245),
+    H = 210;
+  const x = (t) => 49 + ((W - 77) * (t - start)) / (end - start),
+    y = (v) => 12 + (160 * (top - v)) / (top - bottom);
+  const line = points
+    .map(
+      (p, i) =>
+        (i && p[0] - points[i - 1][0] < (sample ? 11000 : 95) ? 'L' : 'M') +
+        x(p[0]).toFixed(2) +
+        ' ' +
+        y(p[n]).toFixed(2),
+    )
+    .join(' ');
+  let markup =
+    '<svg viewBox="0 0 ' +
+    W +
+    ' ' +
+    H +
+    '" role="img" aria-label="' +
+    metric[1] +
+    '" font-size="11" fill="#5f7468">';
+  for (let i = 0; i < 5; i++) {
+    const v = bottom + ((top - bottom) * i) / 4;
+    markup +=
+      '<text x="42" y="' +
+      (y(v) + 4) +
+      '" text-anchor="end">' +
+      fmt(v) +
+      '</text><path d="M49 ' +
+      y(v) +
+      'H' +
+      (W - 28) +
+      '" stroke="#e1ebe3"/>';
+  }
+  const ticks = W > 420 ? 4 : 2;
+  for (let i = 0; i <= ticks; i++) {
+    const t = start + ((end - start) * i) / ticks;
+    markup +=
+      '<text text-anchor="middle" x="' +
+      x(t) +
+      '" y="198">' +
+      new Date(t * 1000).toLocaleTimeString('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Kolkata',
+      }) +
+      '</text>';
+  }
+  const p = points.at(-1);
+  $('chart').innerHTML =
+    markup +
+    '<path d="' +
+    line +
+    '" stroke="' +
+    metric[4] +
+    '" stroke-width="2" stroke-linejoin="round" fill="none"/><circle cx="' +
+    x(p[0]) +
+    '" cy="' +
+    y(p[n]) +
+    '" r="4" fill="' +
+    metric[4] +
+    '"/></svg>';
+  $('stats').textContent =
+    tr('Range', 'പരിധി') +
+    '   ' +
+    fmt(lo) +
+    ' – ' +
+    fmt(hi) +
+    ' ' +
+    metric[2] +
+    '   ·   ' +
+    points.length +
+    tr(' samples', ' അളവുകൾ') +
+    '   ·   IST';
+}
+async function resizePhoto(file) {
+  if (!file || file.size > 16 * 1024 * 1024) throw Error('photo');
+  const image = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 1100 / Math.max(image.width, image.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(image.width * scale));
+    c.height = Math.max(1, Math.round(image.height * scale));
+    c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.8);
+  } finally {
+    image.close();
+  }
+}
+
+const storageIssue = () =>
+  notify(
+    tr(
+      'Allow browser storage to use the notebook.',
+      'നോട്ടുപുസ്തകം ഉപയോഗിക്കാൻ ബ്രൗസറിൽ സംഭരണം അനുവദിക്കൂ.',
+    ),
+  );
+async function saveScan() {
+  const shot = scanner?.snapshot();
+  if (!shot?.photo) return;
+  try {
+    const [fields, prefs] = await Promise.all([readAll('fields'), readAll('prefs')]);
+    if (!scanner) return;
+    const selected = prefs.find((x) => x.id === 'selected')?.value;
+    modal(
+      tr('Save to notebook', 'കുറിപ്പ് സൂക്ഷിക്കൂ'),
+      `<form id="record">
+     ${
+       fields.length
+         ? `<label>${tr('Field', 'പാടം')}<select name="field">${fields.map((f) => `<option value="${esc(f.id)}" ${selected === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>`
+         : `<label>${tr('Field name', 'പാടത്തിന്റെ പേര്')}<input name="fieldName" maxlength="70" required placeholder="${tr('My paddy field', 'എന്റെ പാടം')}"></label>
+     <label>${tr('Village', 'ഗ്രാമം')}<input name="place" maxlength="70" required></label>
+     <label>${tr('District', 'ജില്ല')}<select name="district">${[...districts, 'Other'].map((d) => `<option>${d}</option>`).join('')}</select></label>`
+     }
+     <label>${tr('Note (optional)', 'കുറിപ്പ് (വേണമെങ്കിൽ)')}<textarea rows="3" name="note" maxlength="600"></textarea></label>
+     <p class="sub">${tr('The photo and note stay in this browser.', 'ചിത്രവും കുറിപ്പും ഈ ബ്രൗസറിൽ സൂക്ഷിക്കും.')}</p>
+     <button class="btn primary">${tr('Save photo', 'ചിത്രം സൂക്ഷിക്കൂ')}</button></form>`,
+    );
+    $('record').onsubmit = async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget,
+        data = new FormData(form);
+      form.querySelector('button').disabled = true;
+      try {
+        let field = data.get('field');
+        if (!field) {
+          const name = data.get('fieldName').trim(),
+            place = data.get('place').trim();
+          if (!name || !place) {
+            notify(tr('Enter a field and village.', 'പാടവും ഗ്രാമവും നൽകൂ.'));
+            return;
+          }
+          field = id();
+          await save('fields', [{ id: field, name, place, district: data.get('district') }]);
+        }
+        await pref('selected', field);
+        await save('rows', [
+          {
+            id: id(),
+            field,
+            type: 'scout',
+            tags: [],
+            time: new Date().toISOString(),
+            note: data.get('note').trim(),
+            photo: shot.analysis?.photo || shot.photo,
+            vision: shot.analysis?.text || null,
+          },
+        ]);
+        $('sheet').close();
+        location.hash = 'notes';
+        notify(tr('Saved to notebook', 'കുറിപ്പ് സൂക്ഷിച്ചു'));
+      } catch {
+        storageIssue();
+      } finally {
+        form.querySelector('button').disabled = false;
+      }
+    };
+  } catch {
+    storageIssue();
+  }
+}
+function scan(previous) {
+  main.innerHTML = back() + '<div id="scan"></div>';
+  scanner = mountScanner($('scan'), {
+    tr,
+    icon,
+    resizePhoto,
+    notify,
+    saveNote: saveScan,
+    previous,
+  });
+  main.querySelector('h1').textContent = tr('Scan a leaf', 'ഇല സ്കാൻ ചെയ്യൂ');
+  main.querySelector('[data-id=save]').textContent = tr('Save to notebook', 'കുറിപ്പ് സൂക്ഷിക്കൂ');
+  if (!station) return;
+  const block = document.createElement('details');
+  block.innerHTML = `<summary>${tr('Local YOLOv8 pilot', 'ലോക്കൽ YOLOv8 പരീക്ഷണം')}</summary>
+ <p class="sub">${tr('Choose a photo above. Run the experimental brown spot detector on your laptop with your own weights. Verify any marks in the field.', 'ചിത്രം തിരഞ്ഞെടുത്ത ശേഷം നിങ്ങളുടെ മോഡൽ ലാപ്ടോപ്പിൽ പ്രവർത്തിപ്പിക്കാം. പാടുകൾ നേരിട്ട് പരിശോധിക്കൂ.')}</p>
+ <button class="btn" id="detect">${tr('Check with YOLO', 'YOLO ഉപയോഗിക്കൂ')}</button><p id="report" role="status"></p><canvas hidden id="marks"></canvas>`;
+  main.querySelector('.scan-layout .box:last-child').append(block);
+  const detect = $('detect'),
+    report = $('report'),
+    marks = $('marks');
+  const preview = main.querySelector('[data-id=photo]');
+  preview.onload = () => {
+    marks.hidden = true;
+    report.textContent = '';
+  };
+  detect.onclick = async () => {
+    const photo = scanner.snapshot().photo,
+      session = scanner;
+    if (!photo) {
+      notify(tr('Choose a photo first.', 'ആദ്യം ചിത്രം തിരഞ്ഞെടുക്കൂ.'));
+      return;
+    }
+    detect.disabled = true;
+    marks.hidden = true;
+    report.textContent = tr('Checking…', 'പരിശോധിക്കുന്നു…');
+    try {
+      const form = new FormData(),
+        blob = await (await fetch(photo)).blob();
+      form.set('file', blob, 'leaf.jpg');
+      const res = await api('scan', form);
+      const image = await createImageBitmap(blob);
+      if (session !== scanner || scanner.snapshot().photo !== photo) {
+        image.close();
+        return;
+      }
+      marks.width = image.width;
+      marks.height = image.height;
+      const ctx = marks.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      image.close();
+      ctx.strokeStyle = '#ffe347';
+      ctx.lineWidth = Math.max(2, marks.width / 320);
+      for (const b of res.boxes)
+        ctx.strokeRect(
+          b.x * marks.width,
+          b.y * marks.height,
+          b.w * marks.width,
+          b.h * marks.height,
+        );
+      report.textContent =
+        res.boxes.length +
+        tr(
+          ' possible marks. A photo alone cannot confirm disease.',
+          ' സാധ്യതയുള്ള പാടുകൾ. ചിത്രം മാത്രം ഉപയോഗിച്ച് രോഗം ഉറപ്പിക്കാനാവില്ല.',
+        );
+      marks.hidden = false;
+    } catch {
+      report.textContent = tr(
+        'Check models/best.pt and the optional Python packages.',
+        'models/best.pt ഫയലും പാക്കേജുകളും പരിശോധിക്കൂ.',
+      );
+    } finally {
+      detect.disabled = false;
+    }
+  };
+}
+async function notes(session) {
+  main.innerHTML = `<div class="heading"><h1>${tr('Notebook', 'കുറിപ്പുകൾ')}</h1><a class="more" href="#scan">${icon('camera')}${tr('New scan', 'സ്കാൻ')}</a></div>
+ <div class="box" id="records"></div><a class="box tools" href="./notebook.html#log">${icon('notebook-pen')}${tr('Field log & exports', 'പാടരേഖയും ഡൗൺലോഡുകളും')}${icon('chevron-right')}</a>`;
+  try {
+    const [rows, fields] = await Promise.all([readAll('rows'), readAll('fields')]);
+    if (session !== epoch) return;
+    const records = rows
+      .filter((r) => r.type === 'scout')
+      .sort((a, b) => b.time.localeCompare(a.time));
+    const field = (r) => fields.find((f) => f.id === r.field)?.name || tr('Paddy field', 'പാടം');
+    const photo = (r) =>
+      /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(r.photo)
+        ? `<img loading="lazy" src="${esc(r.photo)}" alt="">`
+        : '';
+    $('records').innerHTML = records.length
+      ? records
+          .map(
+            (r, i) =>
+              `<button class="row" data-note="${i}">${photo(r) || icon('book-open')}<span><strong>${esc(field(r))}</strong>${esc(stamp(r.time))}</span>${icon('chevron-right')}</button>`,
+          )
+          .join('')
+      : `<div class="empty">${icon('notebook-pen')}<strong>${tr('No saved observations yet', 'ഇതുവരെ കുറിപ്പുകളില്ല')}</strong>${tr('Scan a leaf and save the photo here to compare it later.', 'ഇല സ്കാൻ ചെയ്ത് പിന്നീട് താരതമ്യം ചെയ്യാൻ സൂക്ഷിക്കൂ.')}<a class="btn primary" href="#scan">${tr('Scan a leaf', 'ഇല സ്കാൻ ചെയ്യൂ')}</a></div>`;
+    $('records').onclick = (e) => {
+      const row = e.target.closest('[data-note]');
+      if (!row) return;
+      const r = records[+row.dataset.note];
+      modal(
+        field(r),
+        `<p class="sub">${esc(stamp(r.time))}</p>${photo(r)}<p>${esc(r.note)}</p><p>${esc(r.vision)}</p>`,
+      );
+    };
+  } catch {
+    if (session === epoch) {
+      $('records').textContent = tr('Browser storage is unavailable.', 'സംഭരണം ലഭ്യമല്ല.');
+      storageIssue();
+    }
+  }
+}
+function render() {
+  const path = location.hash.slice(1);
+  if (['log', 'photos', 'regional'].includes(path)) {
+    location.replace('./notebook.html#' + path);
+    return;
+  }
+  const previous = scanner?.snapshot();
+  scanner?.dispose();
+  scanner = null;
+  $('sheet').close();
+  epoch++;
+  route = ['field', 'guide', 'scan', 'notes'].includes(path) ? path : 'home';
+  document.documentElement.lang = lang === 'ml' ? 'ml' : 'en-IN';
+  $('language').lang = tr('ml', 'en');
+  $('language').innerHTML = icon('languages') + tr('മലയാളം', 'English');
+  const items = [
+    ['home', 'house', tr('Home', 'ഹോം')],
+    ['guide', 'book-open', tr('Field guide', 'വഴികാട്ടി')],
+    ['notes', 'notebook-pen', tr('Notebook', 'കുറിപ്പുകൾ')],
+  ];
+  $('dock').innerHTML = items
+    .map(
+      ([key, s, title]) =>
+        `<a href="#${key}" ${route === key || (key === 'home' && ['field', 'scan'].includes(route)) ? 'aria-current="page"' : ''}>${icon(s)}${title}</a>`,
+    )
+    .join('');
+  ({ home, field, guide, scan: () => scan(previous), notes: () => notes(epoch) })[route]();
+  document.title = main.querySelector('h1').textContent + ' · SKIDO-TRAP';
+  main.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+$('language').onclick = () => {
+  lang = tr('ml', 'en');
+  pref('lang', lang).catch(() => {});
+  try {
+    localStorage.lang = lang;
+  } catch {}
+  render();
 };
-state=makeSnapshot();translate();
+async function start() {
+  try {
+    const prefs = await readAll('prefs');
+    lang = prefs.find((p) => p.id === 'lang')?.value || setting('lang') || 'en';
+    const saved = prefs.find((p) => p.id === 'skido-history')?.value;
+    if (saved?.length && !station) {
+      state = makeSnapshot(parseExport(JSON.stringify(saved)));
+      sample = false;
+      remembered = true;
+    }
+  } catch {}
+  if (station) {
+    await refresh();
+    setInterval(refresh, 30000);
+  }
+  window.addEventListener('hashchange', render);
+  render();
+  if (!station && 'serviceWorker' in navigator)
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+start();

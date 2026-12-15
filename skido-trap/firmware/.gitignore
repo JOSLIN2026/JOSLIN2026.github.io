@@ -1,0 +1,6 @@
+.pio/
+.vscode/
+include/wifi_config.h
+*.csv
+*.json
+

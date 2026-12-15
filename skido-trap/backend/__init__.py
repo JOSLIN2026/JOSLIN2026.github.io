@@ -1,0 +1,1 @@
+"""SKIDO local paddy monitor."""

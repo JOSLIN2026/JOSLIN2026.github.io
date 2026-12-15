@@ -210,7 +210,7 @@ async function boot(){
  if('BroadcastChannel'in window){channel=new BroadcastChannel('skido-field-v1');channel.onmessage=()=>{queue=queue.then(refresh).then(render).catch(handleError);};}
  }catch{storageFailure=true;ready=true;notify('Device storage is unavailable. Field entries cannot be saved here.');}
  render();window.speechSynthesis?.getVoices();
- if('serviceWorker'in navigator){try{await navigator.serviceWorker.register('./sw.js',{scope:'./'});await navigator.serviceWorker.ready;cacheReady=true;top();}catch{/* The online field notebook remains usable. */}}
+ if(!document.documentElement.dataset.station && 'serviceWorker'in navigator){try{await navigator.serviceWorker.register('./sw.js',{scope:'./'});await navigator.serviceWorker.ready;cacheReady=true;top();}catch{/* The online field notebook remains usable. */}}
 }
 boot();
 

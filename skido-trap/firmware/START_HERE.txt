@@ -1,0 +1,35 @@
+SKIDO Home 02    /    DHT20 on ESP32
+=====================================
+
+1. Unplug USB. Wire the DHT20 with four wires.
+
+   DHT20      ESP32 DevKit
+   1  VDD     3V3
+   2  SDA     GPIO21
+   3  GND     GND
+   4  SCL     GPIO22
+
+   Check the labels on your actual part. See WIRING.md for the
+   100 nF capacitor, pull-ups and optional sensors. Leave GPIO27 unused.
+   Use the classic ESP32-WROOM-32 DevKit for this project.
+
+2. Open the extracted firmware folder in VS Code with PlatformIO.
+   Copy include/wifi_config.example.h to include/wifi_config.h. Edit the copy
+   with your private 2.4 GHz home Wi-Fi name and password. Save it.
+
+3. Connect USB. In PlatformIO select Build, Upload, then Serial Monitor
+   at 115200 baud. The first build downloads the libraries automatically.
+   Uploading replaces the old sketch. Save old readings first.
+
+4. Open the http:// address shown in Serial Monitor on a phone or computer
+   on the same home Wi-Fi. Look for real temperature and humidity values.
+   The first sample is due after about 3 seconds, then once a minute.
+
+5. Save the JSON and CSV before unplugging or resetting. Download daily.
+   To import the JSON, open https://joslin2026.github.io/skido-trap/#field
+   and choose Open ESP32 file.
+
+Optional equipment
+   The temperature probe and rain plate show Off until you enable them
+   in include/sensors.h and upload again. Read WIRING.md before doing so.
+   The DHT20 works independently. You can leave the rest disconnected.
