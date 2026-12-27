@@ -127,5 +127,11 @@ with sync_playwright() as p:
  assert pg.evaluate('document.documentElement.scrollWidth<=window.innerWidth')
  assert not errs, errs
  print('PASS: field creation, file import, deduplication, photo storage, real tensor inference and mask rendering, regional aggregation, export, offline reload, Malayalam, mobile fit and audio decoding')
+ from fieldbook_check import check as check_survey
+ for width in (360,1280):
+  survey=b.new_page(viewport={'width':width,'height':800},service_workers='block')
+  check_survey(survey, f'http://127.0.0.1:{server.server_port}/skido-trap/')
+  survey.close()
+  print(f'PASS: Notebook survey at {width}px')
  b.close()
 

@@ -1,6 +1,6 @@
 # Additional notebook tools
 
-Choose **Notebook → Field log & exports** to open the original field notebook. The screens below describe that part of the app. Its priority rule is separate from the live station alerts.
+The main **Notebook** opens the [farmer survey and results](../README.md#use-notebook-for-farmer-interviews). Choose **Notebook → Saved scans → Field log & exports** to open the original field notebook. The screens below describe that part of the app. Its priority rule is separate from the live station alerts.
 
 SKIDO-TRAP is an English and Malayalam field notebook for paddy farmers and Krishi Bhavan teams. A farmer can photograph a leaf, inspect a dark mark, save a scouting note and use field sensor readings to decide when to inspect the crop.
 

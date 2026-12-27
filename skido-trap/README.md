@@ -1,8 +1,23 @@
 # SKIDO-TRAP · My paddy field
 
-[Open the field app](https://joslin2026.github.io/skido-trap/) · [Field conditions](https://joslin2026.github.io/skido-trap/#field) · [Scan a leaf](https://joslin2026.github.io/skido-trap/#scan) · [Field guide](https://joslin2026.github.io/skido-trap/#guide)
+[Open the field app](https://joslin2026.github.io/skido-trap/) · [Field conditions](https://joslin2026.github.io/skido-trap/#field) · [Scan a leaf](https://joslin2026.github.io/skido-trap/#scan) · [Notebook survey](https://joslin2026.github.io/skido-trap/#notes) · [Survey insights](https://joslin2026.github.io/skido-trap/#insights) · [Field guide](https://joslin2026.github.io/skido-trap/#guide)
 
 SKIDO-TRAP is a mobile web app for rice growers. It opens with the latest field conditions and a leaf scan button. Choose English or Malayalam in the header. The bottom bar takes you to **Home**, **Field guide** and **Notebook**.
+
+## Use Notebook for farmer interviews
+
+1. Tap **Notebook → Survey → New interview**. Read the consent script before recording answers. Declining exits without creating a record. Do not enter names, phone numbers or precise addresses.
+2. Ask about the last rice crop, then the most recent suspected problem. Present the SKIDO idea only in the third section. The form hides incident details when no incident is reported. Questions are optional. To submit, record at least one answer in each of the three sections.
+3. A draft saves in this browser while you type. Choose **Save & exit** to pause. Tap the draft in the interview log to resume. Choose **Review → Submit interview** to finish. The Notebook immediately updates its counts for completed interviews, suspected pests or disease, late discovery and interest in a field pilot.
+4. Open **Insights** for answer distributions, reported incident costs, possible seasonal rent and a printable report. Each fraction uses the number of people who answered that question. The app excludes drafts, skipped and inapplicable answers. It counts an explicit ₹0 when calculating medians. These are reports from this sample. They cannot verify an infestation, prediction accuracy or actual sales.
+5. In **Data**, choose **Back up all interviews** for a private JSON file including drafts. **Export CSV** includes completed interviews and their notes. Keep these files private. Use **Print / PDF** in Insights for a summary without interview notes.
+6. Find previously saved photos in **Notebook → Saved scans**. **Field log & exports** opens the earlier notebook. Survey totals are separate from sensor readings and photo records.
+
+### Bring across your original SKIDO Fieldbook interviews
+
+On the device and browser where you collected the interviews, open the original Fieldbook and choose **Data → Back up all interviews**. In the main app open [Notebook → Data](https://joslin2026.github.io/skido-trap/#backups), choose **Restore a backup**, select the JSON and confirm the count. The app skips IDs already present, including changed copies of the same draft. Finish a draft on its original device before transferring if possible. Keep your backup until you verify the counts.
+
+**Storage is local to the browser profile and site.** The earlier Fieldbook, GitHub Pages, an offline file and the laptop server each have separate storage. The survey uses the Fieldbook v1 key in localStorage. It makes no submission to GitHub or the station database. Anyone using the same browser profile on this site can view the saved answers. Clearing site data can erase them. Use one editing tab, back up after visits and test offline access before leaving network coverage.
 
 ## Start with a file
 
@@ -43,6 +58,8 @@ The local station defaults to this laptop only. The optional `python run.py --la
 | --- | --- |
 | [index.html](index.html), [canopy.js](canopy.js), [canopy.css](canopy.css) | Home, navigation and station screens. Entry files stay at the project root so the published URL stays the same. |
 | [frontend](frontend) | ESP32 file reader, illustrated guide content and icons |
+| [fieldbook.js](frontend/fieldbook.js) and [fieldbook.css](frontend/fieldbook.css) | The survey, interview log, report and backup screens in Notebook |
+| [survey-questions.js](frontend/survey-questions.js) and [survey-data.js](frontend/survey-data.js) | English and Malayalam questions, conditional fields, local storage, backup validation, CSV and summary calculations |
 | [scanner.js](scanner.js), [vision.js](vision.js) | Camera, photo selection and on-device analysis |
 | [backend](backend) | FastAPI, SQLite schema, sensor collection, checks and optional YOLO inference |
 | [firmware](firmware) | PlatformIO project for ESP32 with DHT20 and optional DS18B20 and rain plate |
@@ -66,7 +83,10 @@ python -m unittest discover -s tests -v
 python -m pip install playwright
 python -m playwright install chromium
 python tests/browser_check.py
+python tests/fieldbook_check.py
 ```
+
+With Node 22.7 or newer, `node tests/survey-data.mjs` checks survey calculations, duplicate imports and CSV output using synthetic answers.
 
 Run `pio run` from the firmware directory after creating the local configuration. The native log check is `g++ -std=c++17 -Ifirmware/include firmware/tests/log_test.cpp -o log_test && ./log_test` from this directory.
 

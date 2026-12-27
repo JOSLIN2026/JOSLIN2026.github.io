@@ -3,6 +3,7 @@ import { makeSnapshot, parseExport } from './frontend/readings.js';
 import { entries, attribution } from './frontend/rice-guide.js';
 import { icon } from './frontend/symbols.js';
 import { demo, readAll, save, id, districts } from './data.js';
+import { mountFieldbook } from './frontend/fieldbook.js';
 import { mountScanner } from './scanner.js';
 
 const $ = (name) => document.getElementById(name),
@@ -610,7 +611,7 @@ async function saveScan() {
           },
         ]);
         $('sheet').close();
-        location.hash = 'notes';
+        location.hash = 'observations';
         notify(tr('Saved to notebook', 'കുറിപ്പ് സൂക്ഷിച്ചു'));
       } catch {
         storageIssue();
@@ -699,9 +700,24 @@ function scan(previous) {
     }
   };
 }
-async function notes(session) {
-  main.innerHTML = `<div class="heading"><h1>${tr('Notebook', 'കുറിപ്പുകൾ')}</h1><a class="more" href="#scan">${icon('camera')}${tr('New scan', 'സ്കാൻ')}</a></div>
- <div class="box" id="records"></div><a class="box tools" href="./notebook.html#log">${icon('notebook-pen')}${tr('Field log & exports', 'പാടരേഖയും ഡൗൺലോഡുകളും')}${icon('chevron-right')}</a>`;
+let survey;
+const notebookRoutes = ['notes', 'insights', 'backups', 'observations'];
+function notebook() {
+  const labels = [
+    tr('Survey', 'സർവേ'), tr('Insights', 'ഫലങ്ങൾ'),
+    tr('Data', 'ഡാറ്റ'), tr('Saved scans', 'സ്കാനുകൾ'),
+  ];
+  main.innerHTML = `<div class="heading"><h1>${tr('Notebook', 'കുറിപ്പുകൾ')}</h1>
+    ${route === 'observations' ? `<a class="more" href="#scan">${icon('camera')}${tr('New scan', 'സ്കാൻ')}</a>` : ''}
+    </div>
+    <nav class="book-tabs" aria-label="${tr('Notebook sections', 'കുറിപ്പുകൾ')}">
+      ${notebookRoutes.map((path, i) => `<a href="#${path}" ${route === path ? 'aria-current="page"' : ''}>${labels[i]}</a>`).join('')}
+    </nav><div id="fieldbook"></div>`;
+  if (route === 'observations') return observations(epoch);
+  survey = mountFieldbook($('fieldbook'), { route, lang, icon, esc, notify });
+}
+async function observations(session) {
+  $('fieldbook').innerHTML = `<div class="box" id="records"></div><a class="box tools" href="./notebook.html#log">${icon('notebook-pen')}${tr('Field log & exports', 'പാടരേഖയും ഡൗൺലോഡുകളും')}${icon('chevron-right')}</a>`;
   try {
     const [rows, fields] = await Promise.all([readAll('rows'), readAll('fields')]);
     if (session !== epoch) return;
@@ -743,12 +759,14 @@ function render() {
     location.replace('./notebook.html#' + path);
     return;
   }
+  survey?.dispose();
+  survey = null;
   const previous = scanner?.snapshot();
   scanner?.dispose();
   scanner = null;
   $('sheet').close();
   epoch++;
-  route = ['field', 'guide', 'scan', 'notes'].includes(path) ? path : 'home';
+  route = ['field', 'guide', 'scan', ...notebookRoutes].includes(path) ? path : 'home';
   document.documentElement.lang = lang === 'ml' ? 'ml' : 'en-IN';
   $('language').lang = tr('ml', 'en');
   $('language').innerHTML = icon('languages') + tr('മലയാളം', 'English');
@@ -760,21 +778,33 @@ function render() {
   $('dock').innerHTML = items
     .map(
       ([key, s, title]) =>
-        `<a href="#${key}" ${route === key || (key === 'home' && ['field', 'scan'].includes(route)) ? 'aria-current="page"' : ''}>${icon(s)}${title}</a>`,
+        `<a href="#${key}" ${route === key || (key === 'notes' && notebookRoutes.includes(route)) || (key === 'home' && ['field', 'scan'].includes(route)) ? 'aria-current="page"' : ''}>${icon(s)}${title}</a>`,
     )
     .join('');
-  ({ home, field, guide, scan: () => scan(previous), notes: () => notes(epoch) })[route]();
+  if (notebookRoutes.includes(route)) notebook();
+  else ({ home, field, guide, scan: () => scan(previous) })[route]();
   document.title = main.querySelector('h1').textContent + ' · SKIDO-TRAP';
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
+$('dock').addEventListener('click', e => {
+  if (route === 'notes' && e.target.closest('a[href="#notes"]')) survey?.home();
+});
 $('language').onclick = () => {
+  if (survey && !survey.canRender()) return;
   lang = tr('ml', 'en');
   pref('lang', lang).catch(() => {});
   try {
     localStorage.lang = lang;
   } catch {}
-  render();
+  if (survey) {
+    // Keep the active interview and its step when the header language changes.
+    const resume = survey.resume();
+    const y = window.scrollY;
+    render();
+    survey.reopen(resume);
+    window.scrollTo(0, y);
+  } else render();
 };
 async function start() {
   try {
