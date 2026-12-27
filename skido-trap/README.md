@@ -11,7 +11,6 @@ SKIDO-TRAP is a mobile web app for rice growers. It opens with the latest field 
 3. A draft saves in this browser while you type. Choose **Save & exit** to pause. Tap the draft in the interview log to resume. Choose **Review → Submit interview** to finish. The Notebook immediately updates its counts for completed interviews, suspected pests or disease, late discovery and interest in a field pilot.
 4. Open **Insights** for answer distributions, reported incident costs, possible seasonal rent and a printable report. Each fraction uses the number of people who answered that question. The app excludes drafts, skipped and inapplicable answers. It counts an explicit ₹0 when calculating medians. These are reports from this sample. They cannot verify an infestation, prediction accuracy or actual sales.
 5. In **Data**, choose **Back up all interviews** for a private JSON file including drafts. **Export CSV** includes completed interviews and their notes. Keep these files private. Use **Print / PDF** in Insights for a summary without interview notes.
-6. Find previously saved photos in **Notebook → Saved scans**. **Field log & exports** opens the earlier notebook. Survey totals are separate from sensor readings and photo records.
 
 ### Bring across your original SKIDO Fieldbook interviews
 
@@ -24,7 +23,8 @@ On the device and browser where you collected the interviews, open the original 
 1. Select **Open my readings → Open ESP32 file**. Choose a SKIDO-Home CSV or JSON file. CSV includes more sensor channels on older firmware.
 2. Check the source badge and time in IST. **Sample data** means generated examples. **Saved readings** means an export. Live measurements require the laptop station.
 3. Select a sensor and a 1, 6 or 24 hour graph. Choose **Home** for the latest values. Tap **View field details** to return to the chart.
-4. Choose **Scan a leaf** to photograph a leaf, open an image or try the existing public example. Choose **Save to notebook** to keep a photo and note. Tap a field guide photo for signs, a field check, a reference and photo attribution.
+4. Choose **Scan a leaf** to photograph a leaf, open an image or try the existing public example. Choose **Save scan** to keep a photo and note. Open **Home → Scan a leaf → Saved scans** to review photos or use **Field log & exports**. Survey totals remain separate from photos and sensor readings.
+5. Tap a field guide photo for signs, a field check, a reference and photo attribution.
 
 The public site reads your export in your browser. Choose **Remember on this device** to reopen it after a reload. **Forget saved copy** removes that copy and keeps the current tab open. **Close file** clears both. Saved notes use this browser's IndexedDB. Browser data can be cleared, so keep your original exports. The guide and interface are cached after the first successful online load on supported browsers.
 

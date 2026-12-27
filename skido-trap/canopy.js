@@ -555,8 +555,8 @@ async function resizePhoto(file) {
 const storageIssue = () =>
   notify(
     tr(
-      'Allow browser storage to use the notebook.',
-      'നോട്ടുപുസ്തകം ഉപയോഗിക്കാൻ ബ്രൗസറിൽ സംഭരണം അനുവദിക്കൂ.',
+      'Allow browser storage to save data on this device.',
+      'ഈ ഉപകരണത്തിൽ ഡാറ്റ സൂക്ഷിക്കാൻ ബ്രൗസറിൽ സംഭരണം അനുവദിക്കൂ.',
     ),
   );
 async function saveScan() {
@@ -567,7 +567,7 @@ async function saveScan() {
     if (!scanner) return;
     const selected = prefs.find((x) => x.id === 'selected')?.value;
     modal(
-      tr('Save to notebook', 'കുറിപ്പ് സൂക്ഷിക്കൂ'),
+      tr('Save scan', 'സ്കാൻ സൂക്ഷിക്കൂ'),
       `<form id="record">
      ${
        fields.length
@@ -612,7 +612,7 @@ async function saveScan() {
         ]);
         $('sheet').close();
         location.hash = 'observations';
-        notify(tr('Saved to notebook', 'കുറിപ്പ് സൂക്ഷിച്ചു'));
+        notify(tr('Scan saved', 'സ്കാൻ സൂക്ഷിച്ചു'));
       } catch {
         storageIssue();
       } finally {
@@ -624,7 +624,9 @@ async function saveScan() {
   }
 }
 function scan(previous) {
-  main.innerHTML = back() + '<div id="scan"></div>';
+  main.innerHTML = `<div class="heading">${back()}
+    <a class="more" href="#observations">${tr('Saved scans', 'സൂക്ഷിച്ച സ്കാനുകൾ')}${icon('chevron-right')}</a>
+    </div><div id="scan"></div>`;
   scanner = mountScanner($('scan'), {
     tr,
     icon,
@@ -634,7 +636,7 @@ function scan(previous) {
     previous,
   });
   main.querySelector('h1').textContent = tr('Scan a leaf', 'ഇല സ്കാൻ ചെയ്യൂ');
-  main.querySelector('[data-id=save]').textContent = tr('Save to notebook', 'കുറിപ്പ് സൂക്ഷിക്കൂ');
+  main.querySelector('[data-id=save]').textContent = tr('Save scan', 'സ്കാൻ സൂക്ഷിക്കൂ');
   if (!station) return;
   const block = document.createElement('details');
   block.innerHTML = `<summary>${tr('Local YOLOv8 pilot', 'ലോക്കൽ YOLOv8 പരീക്ഷണം')}</summary>
@@ -701,23 +703,22 @@ function scan(previous) {
   };
 }
 let survey;
-const notebookRoutes = ['notes', 'insights', 'backups', 'observations'];
+const notebookRoutes = ['notes', 'insights', 'backups'];
 function notebook() {
   const labels = [
     tr('Survey', 'സർവേ'), tr('Insights', 'ഫലങ്ങൾ'),
-    tr('Data', 'ഡാറ്റ'), tr('Saved scans', 'സ്കാനുകൾ'),
+    tr('Data', 'ഡാറ്റ'),
   ];
-  main.innerHTML = `<div class="heading"><h1>${tr('Notebook', 'കുറിപ്പുകൾ')}</h1>
-    ${route === 'observations' ? `<a class="more" href="#scan">${icon('camera')}${tr('New scan', 'സ്കാൻ')}</a>` : ''}
-    </div>
+  main.innerHTML = `<h1>${tr('Notebook', 'കുറിപ്പുകൾ')}</h1>
     <nav class="book-tabs" aria-label="${tr('Notebook sections', 'കുറിപ്പുകൾ')}">
       ${notebookRoutes.map((path, i) => `<a href="#${path}" ${route === path ? 'aria-current="page"' : ''}>${labels[i]}</a>`).join('')}
     </nav><div id="fieldbook"></div>`;
-  if (route === 'observations') return observations(epoch);
   survey = mountFieldbook($('fieldbook'), { route, lang, icon, esc, notify });
 }
 async function observations(session) {
-  $('fieldbook').innerHTML = `<div class="box" id="records"></div><a class="box tools" href="./notebook.html#log">${icon('notebook-pen')}${tr('Field log & exports', 'പാടരേഖയും ഡൗൺലോഡുകളും')}${icon('chevron-right')}</a>`;
+  main.innerHTML = `<a class="back" href="#scan">${icon('arrow-left')}${tr('Scan a leaf', 'ഇല സ്കാൻ ചെയ്യൂ')}</a>
+    <h1>${tr('Saved scans', 'സൂക്ഷിച്ച സ്കാനുകൾ')}</h1>
+    <div class="box" id="records"></div><a class="box tools" href="./notebook.html#log">${icon('notebook-pen')}${tr('Field log & exports', 'പാടരേഖയും ഡൗൺലോഡുകളും')}${icon('chevron-right')}</a>`;
   try {
     const [rows, fields] = await Promise.all([readAll('rows'), readAll('fields')]);
     if (session !== epoch) return;
@@ -766,7 +767,7 @@ function render() {
   scanner = null;
   $('sheet').close();
   epoch++;
-  route = ['field', 'guide', 'scan', ...notebookRoutes].includes(path) ? path : 'home';
+  route = ['field', 'guide', 'scan', 'observations', ...notebookRoutes].includes(path) ? path : 'home';
   document.documentElement.lang = lang === 'ml' ? 'ml' : 'en-IN';
   $('language').lang = tr('ml', 'en');
   $('language').innerHTML = icon('languages') + tr('മലയാളം', 'English');
@@ -778,10 +779,11 @@ function render() {
   $('dock').innerHTML = items
     .map(
       ([key, s, title]) =>
-        `<a href="#${key}" ${route === key || (key === 'notes' && notebookRoutes.includes(route)) || (key === 'home' && ['field', 'scan'].includes(route)) ? 'aria-current="page"' : ''}>${icon(s)}${title}</a>`,
+        `<a href="#${key}" ${route === key || (key === 'notes' && notebookRoutes.includes(route)) || (key === 'home' && ['field', 'scan', 'observations'].includes(route)) ? 'aria-current="page"' : ''}>${icon(s)}${title}</a>`,
     )
     .join('');
   if (notebookRoutes.includes(route)) notebook();
+  else if (route === 'observations') observations(epoch);
   else ({ home, field, guide, scan: () => scan(previous) })[route]();
   document.title = main.querySelector('h1').textContent + ' · SKIDO-TRAP';
   main.focus({ preventScroll: true });

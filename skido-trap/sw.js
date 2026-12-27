@@ -1,5 +1,5 @@
 const prefix = 'skido-fieldbook:' + self.registration.scope + ':';
-const current = prefix + 'notebook-20261227-v4';
+const current = prefix + 'notebook-20261228-v5';
 const files = [
   './frontend/survey-data.js',
   './frontend/survey-questions.js',
