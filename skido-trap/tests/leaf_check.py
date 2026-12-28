@@ -31,21 +31,92 @@ def check(browser, url):
     assert len(result['scores']) == 6
     assert max(abs(a-b) for a,b in zip(reference, result['scores'])) < .002, result
     assert result['key'] == 'brown_spot'
+    # Test exact cosine order, class disagreement and weak similarities.
+    assert page.evaluate("""async () => {
+        const {nearestPhotos} = await import('./frontend/compare.js');
+        const q={key:'blast',vector:[1,0]};
+        const item=(key,id,x)=>({key,id,vector:[x,Math.sqrt(1-x*x)]});
+        const rows=[item('blast',1,.70),item('blast',2,.92),item('narrow',3,.85)];
+        return nearestPhotos(q,rows).photos.map(p=>p.id).join(',')==='2,1'
+          && nearestPhotos(q,[item('narrow',1,.98)]).key===null
+          && nearestPhotos({...q,key:null},rows).photos[0].id===2
+          && !nearestPhotos(q,[item('blast',1,.48)])
+          && !nearestPhotos(q,[item('blast',1,.65)],true);
+    }""")
     pick = page.locator('[data-id=file]')
-    pick.set_input_files(root/'assets/guide/healthy.webp')
-    page.locator('[data-id=suggest]').click()
     panel = page.locator('[data-id=match]')
     link = panel.locator('[data-guide]')
-    expect(link).to_be_visible(timeout=30000)
-    title = link.inner_text().replace('→', '').strip()
+    right = page.locator('[data-id=refImage]')
+    left = page.locator('[data-id=photo]')
+    page.set_default_timeout(30000)
+    page.locator('[data-id=sample]').click()
+    expect(link).to_have_attribute('data-guide','narrow',timeout=30000)
+    expect(page.locator('[data-id=caption]')).to_have_text('Sample leaf')
+    for width in (320, 375, 1280):
+        page.set_viewport_size(dict(width=width,height=800))
+        a,b=left.bounding_box(),right.bounding_box()
+        assert a['x']+a['width'] < b['x'] and abs(a['y']-b['y'])<2, (a,b)
+        assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth')
+    assert right.evaluate('async i=>{await i.decode();return i.naturalWidth>0;}')
+    original = right.get_attribute('src')
+    thumb = page.locator('[data-id=alternates] button')
+    assert 2 <= thumb.count() <= 3
+    thumb.nth(1).click()
+    assert right.get_attribute('src')!=original
+    expect(thumb.nth(1)).to_have_attribute('aria-pressed','true')
+    thumb.first.click()
+    assert right.get_attribute('src')==original
+    for button, image in [('zoomRef',right),('zoom',left)]:
+        page.locator('[data-id='+button+']').click()
+        expect(page.locator('.full-leaf')).to_have_attribute('src',image.get_attribute('src'))
+        page.locator('#close').click()
+    title = link.inner_text().strip()
     link.click()
     expect(page.locator('#sheet-title')).to_have_text(title)
     page.locator('#close').click()
+    page.set_viewport_size(dict(width=320,height=800))
+    page.locator('#language').click()
+    expect(link).to_have_attribute('data-guide','narrow',timeout=30000)
+    assert link.inner_text()!=title
+    assert abs(left.bounding_box()['y']-right.bounding_box()['y'])<2
+    assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth')
+    pick.set_input_files(root/'assets/guide/healthy.webp')
+    expect(link).to_have_attribute('data-guide','healthy',timeout=30000)
+    assert right.get_attribute('src')!=original
+    pick.set_input_files(root/'assets/paddy-leaves-2026-11-10.webp')
+    expect(page.locator('[data-id=match] a[href="#guide"]')).to_be_visible(timeout=30000)
+    expect(right).to_be_visible()
+    expect(link).to_have_count(0)
+    pick.set_input_files(root/'assets/paddy-field-2026-11-05.webp')
+    expect(page.locator('[data-id=comparePanel]')).to_have_attribute('data-state','unmatched',timeout=30000)
+    expect(right).to_be_hidden()
+    assert not right.get_attribute('src')
+    expect(link).to_have_count(0)
     pick.set_input_files(root/'assets/guide/narrow.webp')
-    expect(panel).to_be_empty()
+    pick.set_input_files(root/'assets/guide/healthy.webp')
+    expect(link).to_have_attribute('data-guide','healthy',timeout=30000)
+    # Simulate a rear camera with actual video frames while the network is disabled.
+    page.evaluate("""async () => {
+      const src=new Image();
+      src.src='./assets/guide/narrow.webp';
+      await src.decode();
+      const c=document.createElement('canvas');
+      c.width=src.width; c.height=src.height;
+      const ctx=c.getContext('2d');
+      const camera=c.captureStream(12);
+      const draw=()=>{if(camera.active){ctx.drawImage(src,0,0);requestAnimationFrame(draw)}};
+      draw();
+      Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>camera});
+    }""")
+    page.locator('[data-id=open]').click()
+    expect(right).to_be_hidden()
+    page.locator('[data-id=capture]').click()
+    expect(link).to_have_attribute('data-guide','narrow',timeout=30000)
+    expect(right).to_be_visible()
+    assert page.locator('video').evaluate('v=>v.srcObject===null')
     assert not errors, errors
     context.close()
-    print('PASS offline model, reference scores, photo to guide, cleared previous result')
+    print('PASS offline comparison, ranking, zoom, guide, retake, file upload and camera frames')
 
 if __name__ == '__main__':
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(root.parent)))

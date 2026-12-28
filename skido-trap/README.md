@@ -24,7 +24,7 @@ On the device and browser where you collected the interviews, open the original 
 2. Check the source badge and time in IST. **Sample data** means generated examples. **Saved readings** means an export. Live measurements require the laptop station.
 3. Select a sensor and a 1, 6 or 24 hour graph. Choose **Home** for the latest values. Tap **View field details** to return to the chart.
 4. Choose **Scan a leaf** to photograph a leaf, open an image or try the existing public example. Choose **Save scan** to keep a photo and note. Open **Home → Scan a leaf → Saved scans** to review photos or use **Field log & exports**. Survey totals remain separate from photos and sensor readings.
-5. Choose **Compare leaf with AI** after selecting a close-up. The browser compares six leaf appearances and may suggest a guide entry. A match can be wrong. Check the plant with an adviser before acting.
+5. Compare your photo side by side with the closest reference. This happens automatically on the device. Tap either photo to enlarge it, try the other thumbnails or tap the suggested name to read the field guide. Use **Try a sample leaf** to see a worked example. If the scanner finds only visual similarities, it shows a reference without a condition name. If there is no clear match, try a single leaf in daylight. A visual match can be wrong. Ask an adviser before acting.
 6. In **Field guide**, search the English or Malayalam names, select pests or diseases, or filter by crop stage. Tap a photo for signs and a field check. Four entries have a second photo. See [photo sources](docs/Photos.md).
 
 The public site reads your export in your browser. Choose **Remember on this device** to reopen it after a reload. **Forget saved copy** removes that copy and keeps the current tab open. **Close file** clears both. Saved notes use this browser's IndexedDB. Browser data can be cleared, so keep your original exports. The guide and interface are cached after the first successful online load on supported browsers.
@@ -75,7 +75,7 @@ The ESP32 keeps a rolling log in RAM. Loss of power erases any readings that hav
 
 Open [firmware](firmware) separately in PlatformIO. Copy `include/wifi_config.example.h` to `include/wifi_config.h` inside that folder and edit the copy locally. The default build enables DHT20. For the soil probe and plate, review [wiring](firmware/WIRING.md) and set `PROBE = Soil` and `PLATE = true` in `firmware/include/sensors.h` only for connected hardware. Leave wetness validation disabled until tested. Export readings before a restart or upload.
 
-The field guide contains 14 disease entries, 10 pest entries and a healthy-looking reference. The on-device comparison covers six appearances. After a successful online load, try it offline before your next field visit. The photos you select for comparison stay in your browser.
+The field guide contains 14 disease entries, 10 pest entries and a healthy-looking reference. The scanner searches 120 labelled rice leaf photos across six appearances. It works without sending your photo to a server. Only the separate **Check with YOLO** option sends a copy to your own laptop. After a successful online load, try it offline before your next field visit. The photos you select for comparison stay in your browser.
 
 The optional laptop detector looks for one type of mark. Place a trusted private `models/SKIDO-v3-best.pt` in the project and restart **Start-SKIDO.bat**. It installs the detector packages on first use. On macOS or Linux install `backend/requirements.txt` before running `python run.py`. The older `models/best.pt` remains a fallback. Read the [test results and limitations](docs/AI.md) and [model instructions](training/README.md). GitHub Pages runs the static app only. The laptop runs Python, SQLite and the optional YOLO model. Browser storage is separate for each site and device.
 
@@ -96,6 +96,6 @@ Run `pio run` from the firmware directory after creating the local configuration
 
 ## Privacy and credits
 
-The public repo excludes network credentials, database files, private sensor exports, original datasets, new private photos, private weights and training outputs. The small public comparison file in `assets/leaf-v1.dat` was trained separately on an openly licensed rice dataset. Check `git status` before sharing. Never put private files inside `assets` or `vendor`.
+The public repo excludes network credentials, database files, private sensor exports, original datasets, new private photos, private weights and training outputs. The public browser model in `assets/leaf-v1.dat` and its [reference photos](docs/Photos.md) in `assets/leaf-bank-v1.dat` use an openly licensed rice dataset. Check `git status` before sharing. Never put private files inside `assets` or `vendor`.
 
 The two landscape illustrations were created for SKIDO. See [guide credits](docs/Photos.md) and [font and icon licenses](assets/licenses.txt). Guide photos are resized WebP copies with attribution and source links. The public example photos and notebook are retained from the earlier project.

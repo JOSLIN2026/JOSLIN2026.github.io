@@ -1001,11 +1001,6 @@ details[open] summary {
 .guide-pair [aria-pressed=true] { background:var(--green); color:white }
 .guide-kind { font-size:14px; font-weight:650; color:var(--soft); margin:12px 0 }
 .catalogue .tile strong { overflow-wrap:anywhere }
-.comparison { background:#edf5eb; border-radius:16px; padding:16px; margin:16px 0 }
-.comparison p { font-size:15px; line-height:1.5; margin:0 0 12px }
-.comparison [data-id=match]:not(:empty) { margin-top:14px; font-size:15px }
-.comparison .more { display:block; text-align:left; font-size:18px; overflow-wrap:anywhere }
-.comparison [data-id=match] p { margin:4px 0 0 }
 @media(max-width:600px) {
   .guide-search { gap:8px }
   .guide-search select { padding:0 6px; font-size:14px }
@@ -1013,5 +1008,58 @@ details[open] summary {
   .guide-search input {font-size:14px}
   .chips { margin-bottom:14px }
   .catalogue { gap:19px 14px }
-  .comparison .btn { padding:9px; font-size:15px }
+
+}
+
+/* The two specimen views stay side by side even on a small phone. */
+#scan .scan-layout { grid-template-columns:minmax(0, 1.8fr) minmax(278px, 1fr) }
+#scan .pagehead { margin-top: 9px }
+#scan .pagehead p { margin-top: 5px; color:var(--soft) }
+#scan .help:empty { display:none }
+#scan [data-id=modelState], #scan [data-id=result] { color:var(--soft); font-size:15px }
+#scan [data-id=placeholder] { padding:18px; border:2px dashed #96b39c; border-radius:20px }
+#scan .scan-frame { width:100%; aspect-ratio:16/9; background:#e9f2e6 }
+#scan .scan-frame:has([data-id=photo]:not([hidden])) { background:#132d24 }
+.pair-stage.paired { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.leaf-side { position:relative; min-width:0 }
+#scan .paired .scan-frame { aspect-ratio:3/4; background:#132d24; border-radius:13px }
+.side-title { display:block; margin-bottom:7px; font-size:15px; letter-spacing:-.015em; color:var(--soft) }
+.paired .leaf-side:last-child .side-title { color:var(--green) }
+.zoom-leaf { position:absolute; inset:0; cursor:zoom-in; width:100%; border-radius:14px }
+[data-id=zoomRef] { cursor:zoom-in }
+.zoom-leaf .icon, [data-id=zoomRef] .icon {
+  position:absolute; bottom:8px; right:8px; width:28px; height:28px;
+  padding:5px; border-radius:50%; background:#0b2924cc; color:white
+}
+.paired .leaf-side { display:grid; grid-template-rows:subgrid; grid-row:span 2; row-gap:7px }
+.paired .side-title { margin:0; align-self:end }
+.comparison .match-type { font-weight:650; margin:0 0 1px; color:var(--soft) }
+#scan .scan-frame:has([data-id=photo]:not([hidden])):not(.paired *) { aspect-ratio:4/3 }
+@media(min-width:901px){
+  #scan .paired .scan-frame { height:min(350px,36vh); aspect-ratio:auto }
+}
+.full-leaf { max-height:76vh; margin:14px auto 0; object-fit:contain; border-radius:12px }
+.comparison { margin-top:16px; display:flex; flex-direction:column; gap:10px; color:var(--ink); font-size:15px }
+.comparison [data-id=match] p { margin-top:4px; line-height:1.45 }
+.comparison small { display:block; margin-top:5px; color:var(--soft); font-size:13px; line-height:1.45 }
+.comparison .more { display:flex; justify-content:space-between; width:100%; text-align:left; font-size:17px; overflow-wrap:anywhere }
+.comparison[data-state=ready] .more { font-size:22px; letter-spacing:-.025em }
+.comparison[data-state=searching] { color:var(--green); font-weight:650 }
+.comparison[data-state=unmatched],.comparison[data-state=error] { padding:13px 16px; border-radius:13px; background:#f6f5e7 }
+.alternate-leaves { display:flex; align-items:center; gap:7px; order:-1 }
+.alternate-leaves span { font-size:14px; font-weight:600; color:var(--soft); margin-right:auto }
+.alternate-leaves button { flex:none; border:2px solid transparent; padding:2px; border-radius:11px }
+.alternate-leaves button[aria-pressed=true] { border-color:var(--green) }
+.alternate-leaves img { width:43px; height:43px; object-fit:cover; border-radius:7px }
+@media(max-width:620px){
+  .pair-stage.paired { gap:8px }
+  .side-title { font-size:14px }
+  html[lang=ml] .side-title { font-size:12.5px }
+  .comparison { margin-top:10px; gap:7px }
+  .comparison[data-state=ready] .more { font-size:19px }
+  .alternate-leaves span { font-size:12.5px }
+  .alternate-leaves img { width:36px; height:36px }
+  .alternate-leaves { gap:3px }
+  #scan .pagehead:has(+ .scan-layout [data-id=comparePanel]:not([hidden])) p { display:none }
+  #scan .scan-layout .box:first-child { padding:13px }
 }

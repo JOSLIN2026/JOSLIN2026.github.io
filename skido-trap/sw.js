@@ -1,7 +1,8 @@
 const prefix = 'skido-fieldbook:' + self.registration.scope + ':';
-const current = prefix + 'guide-20261228-v6';
+const current = prefix + 'scanner-20261228-v7';
 const files = [
   './assets/leaf-v1.dat',
+  './assets/leaf-bank-v1.dat',
   './frontend/compare.js',
   './assets/guide/aphids.webp',
   './assets/guide/armyworm.webp',

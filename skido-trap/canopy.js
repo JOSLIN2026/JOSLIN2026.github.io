@@ -653,9 +653,15 @@ function scan(previous) {
     resizePhoto,
     notify,
     saveNote: saveScan,
-    comparisonName: key => {
+    referenceTopic: key => {
       const topic=entries.find(entry=>entry.key===key);
-      return topic ? label(topic.name) : '';
+      return topic && {name:label(topic.name),look:label(topic.look)};
+    },
+    enlarge: (src,title) => {
+      modal(title, '<img class="full-leaf" alt="">');
+      const image=$('inside').querySelector('.full-leaf');
+      image.alt=title;
+      image.src=src;
     },
     previous,
   });

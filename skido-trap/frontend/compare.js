@@ -1,5 +1,5 @@
 import { runtime } from '../vision.js';
-let model;
+let model, bank;
 function decode(tf, bytes) {
   const length=new DataView(bytes).getUint32(0,true);
   if(length>65536)throw Error('Invalid header');
@@ -55,17 +55,69 @@ export async function comparePixels(pixels){
     const input=tf.tensor4d(pixels,[1,net.size,net.size,3],'float32');
     const normalized=input.div(255).sub([.485,.456,.406]).div([.229,.224,.225]);
     const z=net.layers.reduce((v,b)=>apply(tf,v,b),normalized);
-    return tf.softmax(tf.matMul(tf.mean(z,[1,2]),net.head,false,true).add(net.bias));
+    const descriptor=tf.mean(z,[1,2]);
+    const scores=tf.softmax(tf.matMul(descriptor,net.head,false,true).add(net.bias));
+    return tf.concat([scores,descriptor],1);
   });
   try{
-    const scores=Array.from(await output.data());
+    const data=await output.data(), scores=Array.from(data.slice(0,6));
+    const vector=unit(data.subarray(6));
     if(!scores.every(Number.isFinite))throw Error('Invalid result');
     const best=Math.max(...scores);
-    return {scores,key:best>=net.cutoff?net.labels[scores.indexOf(best)]:null};
+    return {scores,vector,key:best>=net.cutoff?net.labels[scores.indexOf(best)]:null};
   } finally{output.dispose();}
 }
 
-export async function compareLeaf(src) {
+// Cosine search uses the same 576 pooled features as the classifier.
+// Each photo is stored alongside its signed 8-bit descriptor. Only selected
+// references need to be decoded into images, including when offline.
+function unit(values) {
+  let sum=0;
+  for (const x of values) sum+=x*x;
+  if (!(sum>0) || !Number.isFinite(sum)) throw Error('Invalid feature vector');
+  const scale=1/Math.sqrt(sum);
+  return Float32Array.from(values,x=>x*scale);
+}
+
+async function loadBank(){
+  const response=await fetch('./assets/leaf-bank-v1.dat');
+  if(!response.ok) throw Error('Reference photos unavailable');
+  const bytes=await response.arrayBuffer();
+  const length=new DataView(bytes).getUint32(0,true);
+  if (length>65536) throw Error('Invalid bank header');
+  const metadata=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,length)));
+  if (metadata.version!==1 || metadata.dim!==576 || metadata.entries.length!==120)
+    throw Error('Unexpected reference version');
+  let pos=4+length;
+  const items=metadata.entries.map(([id,key,size])=>{
+    const vector=unit(new Int8Array(bytes,pos,metadata.dim));
+    pos+=metadata.dim;
+    const image=new Uint8Array(bytes,pos,size);
+    pos+=size;
+    return {id,key,vector,image};
+  });
+  if (pos!==bytes.byteLength) throw Error('Invalid photo bank length');
+  return items;
+}
+
+export function nearestPhotos(query,references,needsCloseup=false) {
+  const ranked=references.map(ref=>{
+    let cosine=0;
+    for(let i=0;i<query.vector.length;i++) cosine+=query.vector[i]*ref.vector[i];
+    return {ref,cosine};
+  }).sort((a,b)=>b.cosine-a.cosine);
+  const nearest=ranked[0];
+  // Keep the visual search separate from the stricter decision to display a name.
+  const minimum=needsCloseup ? .70 : .60;
+  if(!nearest || nearest.cosine<minimum) return null;
+  const key=nearest.ref.key===query.key ? query.key : null;
+  if(needsCloseup && !key) return null;
+  const photos=ranked.filter(hit=>(!key || hit.ref.key===key) && hit.cosine>=minimum)
+                     .slice(0,3).map(hit=>hit.ref);
+  return {key,photos};
+}
+
+export async function compareLeaf(src,needsCloseup=false) {
   const photo=new Image();
   photo.src=src;
   await photo.decode();
@@ -86,5 +138,7 @@ export async function compareLeaf(src) {
   }
   const n=192*192;
   if(green<n*.05 || square/n-(sum/n)**2<65)return null;
-  return (await comparePixels(pixels)).key;
+  const query=await comparePixels(pixels);
+  if(!bank) bank=loadBank().catch(error=>{bank=null;throw error;});
+  return nearestPhotos(query,await bank,needsCloseup);
 }

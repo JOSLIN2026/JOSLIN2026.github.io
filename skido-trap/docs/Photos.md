@@ -22,3 +22,7 @@ The Plantix filenames under `assets/guide/` are listed below, without the WebP e
 - The `rice-bug` image shows the crop setting. It does not show enough detail to identify a bug.
 
 The `healthy` and `narrow` WebP examples are resized training-partition photos from Masud, Zihad, Shuvo, Jannat, Uddin and Ali, *IoT-RiceMobileNet*, via [Project AgML, Rice Leaf Disease Classification BD](https://huggingface.co/datasets/Project-AgML/rice_leaf_disease_classification_bd), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Reusing those examples to check the interface does not measure model accuracy.
+
+## Scanner reference photos
+
+The 120 photographs in `assets/leaf-bank-v1.dat` come from Khawja Imran Masud, Md Yasin Zihad, Mehedi Hasan Shuvo, Mst Raonik Jannat, Jia Uddin and Sahara Ali, *IoT-RiceMobileNet* (2026), via [Project AgML, Rice Leaf Disease Classification BD](https://huggingface.co/datasets/Project-AgML/rice_leaf_disease_classification_bd). The photos retain their [CC BY 4.0 licence](https://creativecommons.org/licenses/by/4.0/). The exporter resizes each photo proportionally, re-encodes it as WebP and records a numerical feature vector. Each entry includes the zero-based source row number in the published parquet file. See the [exporter](../training/build_references.py) for the dataset version and selection procedure. The app does not add user photos to this collection.
