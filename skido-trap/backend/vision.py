@@ -5,10 +5,13 @@ from pathlib import Path
 from threading import Lock
 from PIL import Image, ImageOps
 
-WEIGHTS = Path(__file__).resolve().parents[1] / 'models' / 'best.pt'
+MODEL_DIR = Path(__file__).resolve().parents[1] / 'models'
+REFINED = MODEL_DIR / 'SKIDO-v3-best.pt'
+WEIGHTS = REFINED if REFINED.is_file() else MODEL_DIR / 'best.pt'
+IMAGE_SIZE = 512 if WEIGHTS == REFINED else 416
 model = None
 lock = Lock()
-MIN_CONFIDENCE = 0.30
+MIN_CONFIDENCE = 0.15 if WEIGHTS == REFINED else 0.30
 
 
 def image_from_bytes(data):
@@ -53,7 +56,7 @@ def detect(image, confidence=MIN_CONFIDENCE):
         for i in range(0,len(tiles),6):
             part = tiles[i:i+6]
             crops = [image.crop((x,y,min(w,x+side),min(h,y+side))) for x,y in part]
-            predictions = model.predict(crops, imgsz=416, conf=confidence, iou=.45, device='cpu',
+            predictions = model.predict(crops, imgsz=IMAGE_SIZE, conf=confidence, iou=.45, device='cpu',
                                         max_det=25, verbose=False, save=False)
             for (x,y), pred in zip(part,predictions):
                 for l,t,r,b,conf,_ in pred.boxes.data.tolist():

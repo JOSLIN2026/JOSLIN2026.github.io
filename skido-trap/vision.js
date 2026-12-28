@@ -2,7 +2,7 @@
 import {readAll,save,id} from './data.js';
 import {scanLeafMarks} from './leaf-marks.js';
 let runtimePromise;
-function runtime(){
+export function runtime(){
  if(!runtimePromise)runtimePromise=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vendor/tf.min.js';script.onload=()=>resolve(window.tf);script.onerror=()=>{runtimePromise=null;reject(Error('runtime'));};document.head.append(script);});
  return runtimePromise;
 }

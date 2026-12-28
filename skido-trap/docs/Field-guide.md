@@ -22,7 +22,7 @@ A reading gap over 75 seconds, a reboot, missing required readings or a nonquali
 
 ## Existing products used as design references
 
-- [Plantix](https://www.plantix.net/en/) informed the sequence of photo guidance, visible symptoms and a next inspection step. See [rice brown spot](https://plantix.net/en/library/plant-diseases/100064/brown-spot-of-rice/) and [brown planthopper](https://plantix.net/en/library/plant-diseases/600104/brown-planthopper/). No Plantix images, model, API or treatment recommendations were imported.
+- [Plantix](https://www.plantix.net/en/) informed the sequence of photo guidance, visible symptoms and a next inspection step. See [rice brown spot](https://plantix.net/en/library/plant-diseases/100064/brown-spot-of-rice/) and [brown planthopper](https://plantix.net/en/library/plant-diseases/600104/brown-planthopper/). The [image register](Photos.md) lists the supplied catalogue thumbnails used for visual comparison. Neither model trains on those screenshots. SKIDO uses its own scanner and refers treatment decisions to a local adviser.
 - [METOS FieldClimate disease models](https://metos.global/en/disease-models/) informed the presentation of station readings and sensor requirements alongside a separate weather advisory. SKIDO runs its own transparent pilot rules.
 - The scanner sample comes from the existing public SKIDO project. Use it to check the interface.
 

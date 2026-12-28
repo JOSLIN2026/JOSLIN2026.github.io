@@ -137,7 +137,7 @@ def build_app(db_path=DEFAULT_DB, reader=device.fetch, polling=True):
             raise HTTPException(429,'A photo is being scanned. Try again in a moment.')
         try:
             if not vision.WEIGHTS.is_file():
-                raise HTTPException(503,'Missing models/best.pt.')
+                raise HTTPException(503,'Missing local detector weights.')
             data = file.file.read(12582913)
             if len(data)>12582912:
                 raise HTTPException(413,'Photo exceeds 12 MB.')
@@ -151,7 +151,7 @@ def build_app(db_path=DEFAULT_DB, reader=device.fetch, polling=True):
             except ImportError:
                 raise HTTPException(503,'Install the Python dependencies and restart the server.')
             return dict(width=image.width,height=image.height,boxes=boxes,threshold=threshold,
-                        model='YOLOv8n · Brownspot pilot')
+                        model='YOLOv8n · visible mark pilot', input_size=vision.IMAGE_SIZE)
         finally:
             image_lock.release()
 
@@ -162,7 +162,7 @@ def build_app(db_path=DEFAULT_DB, reader=device.fetch, polling=True):
         "manifest.webmanifest", "canopy.css", "canopy.js", "sw.js",
         "frontend/rice-guide.js", "frontend/readings.js", "frontend/symbols.js",
         "frontend/survey-data.js", "frontend/survey-questions.js",
-        "frontend/fieldbook.js", "frontend/fieldbook.css",
+        "frontend/fieldbook.js", "frontend/fieldbook.css", "frontend/compare.js",
     }
     for folder in ("assets", "vendor"):
         app.mount("/"+folder, StaticFiles(directory=ROOT/folder), name=folder)

@@ -990,3 +990,28 @@ details[open] summary {
     mask-image: linear-gradient(to right, transparent 30%, #0002 59%, black 89%);
   }
 }
+
+.guide-search { display:flex; align-items:stretch; gap:12px; margin-top:20px }
+.guide-search .find { margin:0; flex:1; min-width:0 }
+.guide-search input { min-width:0; width:100% }
+.guide-search select { font:inherit; font-size:15px; color:var(--green); font-weight:700; border:1px solid #bad0c6; padding:0 12px; border-radius:12px; background:white; max-width:36% }
+.guide-count { font-size:14px; color:var(--soft); margin:0 0 20px }
+.guide-pair { display:flex; gap:8px; margin:6px 0 12px }
+.guide-pair button { min-height:40px; padding:6px 16px; border:1px solid #bad0c6; border-radius:24px; font-weight:650 }
+.guide-pair [aria-pressed=true] { background:var(--green); color:white }
+.guide-kind { font-size:14px; font-weight:650; color:var(--soft); margin:12px 0 }
+.catalogue .tile strong { overflow-wrap:anywhere }
+.comparison { background:#edf5eb; border-radius:16px; padding:16px; margin:16px 0 }
+.comparison p { font-size:15px; line-height:1.5; margin:0 0 12px }
+.comparison [data-id=match]:not(:empty) { margin-top:14px; font-size:15px }
+.comparison .more { display:block; text-align:left; font-size:18px; overflow-wrap:anywhere }
+.comparison [data-id=match] p { margin:4px 0 0 }
+@media(max-width:600px) {
+  .guide-search { gap:8px }
+  .guide-search select { padding:0 6px; font-size:14px }
+  .guide-search .find { gap:6px; padding:8px 10px }
+  .guide-search input {font-size:14px}
+  .chips { margin-bottom:14px }
+  .catalogue { gap:19px 14px }
+  .comparison .btn { padding:9px; font-size:15px }
+}

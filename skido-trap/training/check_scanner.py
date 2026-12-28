@@ -20,7 +20,7 @@ for folder in ['valid','test']:
   # Use exactly the tiled dashboard prediction, including adjoining crops.
   found=detect(Image.open(image).convert('RGB'),.02)
   boxes[image.stem]=(refs,found)
- for cutoff in [.02,.3]:
+ for cutoff in ([.02,.05,.10,.15,.20,.25,.30,.40,.50] if folder=='valid' else [.02,.15,.30]):
   tp=fp=fn=0
   for refs,found in boxes.values():
    left=refs.copy()

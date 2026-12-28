@@ -2,7 +2,7 @@ import {inspectSelectedSpot,mountSpotPicker} from './selected-spot.js';
 import {readAll} from './data.js';
 import {modelSetup,runVision} from './vision.js';
 
-export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}){
+export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous,comparisonName}){
   root.innerHTML=`
     <section class="pagehead"><h1>${tr('Scan crop','വിള സ്കാൻ ചെയ്യൂ')}</h1>
       <p class="sub">${tr('Frame one leaf or stem in good light, or choose a photo from this device.','നല്ല വെളിച്ചത്തിൽ ഒരു ഇലയോ തണ്ടോ ചിത്രമെടുക്കൂ. ഉപകരണത്തിലെ ചിത്രവും തിരഞ്ഞെടുക്കാം.')}</p></section>
@@ -32,6 +32,11 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
     <section class="box"><h2>${tr('Photo analysis','ചിത്രവിശകലനം')}</h2>
       <p data-id="modelState" class="help"></p>
       <p data-id="result" role="status"></p>
+      ${comparisonName ? `<section data-id="comparePanel" class="comparison" hidden>
+        <p>${tr('Use a close-up of one rice leaf. This experimental model compares six leaf appearances and cannot identify insects.', 'ഒരു നെല്ലിലയുടെ അടുത്ത ചിത്രം ഉപയോഗിക്കൂ. ആറു തരത്തിലുള്ള ഇലച്ചിത്രങ്ങളുമായി താരതമ്യം ചെയ്യാം. കീടങ്ങളെ തിരിച്ചറിയാനാവില്ല.')}</p>
+        <button type="button" class="btn primary" data-id="suggest">${tr('Compare leaf with AI','AI ഉപയോഗിച്ച് താരതമ്യം ചെയ്യൂ')}</button>
+        <div data-id="match" role="status"></div>
+      </section>` : ''}
       <figure class="spot-detail" data-id="detail" hidden>
         <img data-id="detailPhoto" width="192" height="192" alt="${tr('Enlarged area around your selection','തിരഞ്ഞെടുത്ത ഭാഗത്തിന്റെ വലിയ ചിത്രം')}">
         <figcaption>${tr('Selected area, enlarged','തിരഞ്ഞെടുത്ത ഭാഗം വലുതാക്കി കാണിക്കുന്നു')}</figcaption>
@@ -52,7 +57,37 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
   const picker=mountSpotPicker(el('spotPicker'),{onPick:checkPoint,onCancel:cancelPicker});
   function closePicker(){picking=false;picker.close();}
   function cancelPicker(){closePicker();status.textContent='';draw();el('spot').focus();}
+  let comparing=false;
+  if(comparisonName) el('suggest').onclick=async()=>{
+    if(!active || !photo || busy || picking || stream || comparing) return;
+    const input=photo, box=el('match'), button=el('suggest');
+    comparing=true;
+    button.disabled=true;
+    box.textContent=tr('Comparing on this device…','ഈ ഉപകരണത്തിൽ പരിശോധിക്കുന്നു…');
+    try {
+      const {compareLeaf}=await import('./frontend/compare.js');
+      const key=await compareLeaf(input);
+      if(!active || photo!==input) return;
+      const name=key && comparisonName(key);
+      if(!name){
+        box.textContent=tr('No clear match. Retake a close-up in daylight or browse the field guide.','വ്യക്തമായ സാമ്യം കണ്ടെത്തിയില്ല. പകൽവെളിച്ചത്തിൽ അടുത്ത ചിത്രമെടുക്കൂ അല്ലെങ്കിൽ പാടവഴികാട്ടി നോക്കൂ.');
+        return;
+      }
+      box.textContent=tr('Compare with','താരതമ്യം ചെയ്യൂ');
+      const link=document.createElement('button');
+      link.type='button';link.className='more';link.dataset.guide=key;link.textContent=name+' →';
+      const hint=document.createElement('p');
+      hint.textContent=tr('This is a visual match only. Check the plant and ask an adviser to confirm the cause.', 'ചിത്രങ്ങൾ തമ്മിലുള്ള സാമ്യം മാത്രം. കാരണം ഉറപ്പിക്കാൻ ചെടി പരിശോധിച്ച് കൃഷി ഉദ്യോഗസ്ഥനെ സമീപിക്കൂ.');
+      box.append(link,hint);
+    } catch {
+      if(active && photo===input) box.textContent=tr('Comparison unavailable. Reopen online or use the field guide.','താരതമ്യം ലഭ്യമല്ല. ഇന്റർനെറ്റ് ബന്ധം പരിശോധിക്കൂ അല്ലെങ്കിൽ പാടവഴികാട്ടി നോക്കൂ.');
+    } finally {comparing=false;button.disabled=busy;}
+  };
   function draw(){
+    if(comparisonName){
+      el('comparePanel').hidden=!photo || !!stream || picking;
+      el('suggest').disabled=busy||comparing;
+    }
     el('placeholder').hidden=!!(photo||stream);
     preview.hidden=!photo||!!stream;
     if(photo)preview.src=(picking||showOriginal)?photo:(analysis?.photo||photo);
@@ -113,6 +148,7 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous}
     draw();
   };
   async function acceptPhoto(image){
+    if(comparisonName) el('match').replaceChildren();
     photo=image;analysis=null;showOriginal=false;status.textContent='';draw();
     const version=generation;
     await checkModel().catch(()=>{});

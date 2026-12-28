@@ -45,3 +45,10 @@ training/review*/
 .ipynb_checkpoints/
 datasets/
 runs/
+
+# Derived model training files and private review materials
+comparison/
+*.npz
+*.parquet
+training/Review-photos.html
+training/Review*/

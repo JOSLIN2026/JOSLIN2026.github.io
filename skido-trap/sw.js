@@ -1,6 +1,32 @@
 const prefix = 'skido-fieldbook:' + self.registration.scope + ':';
-const current = prefix + 'notebook-20261228-v5';
+const current = prefix + 'guide-20261228-v6';
 const files = [
+  './assets/leaf-v1.dat',
+  './frontend/compare.js',
+  './assets/guide/aphids.webp',
+  './assets/guide/armyworm.webp',
+  './assets/guide/bakanae.webp',
+  './assets/guide/blast.webp',
+  './assets/guide/bph.webp',
+  './assets/guide/caseworm.webp',
+  './assets/guide/collar.webp',
+  './assets/guide/froghopper.webp',
+  './assets/guide/healthy.webp',
+  './assets/guide/leaf-blight.webp',
+  './assets/guide/narrow.webp',
+  './assets/guide/panicle.webp',
+  './assets/guide/rice-bug.webp',
+  './assets/guide/scald.webp',
+  './assets/guide/sheath-blight.webp',
+  './assets/guide/sheath-rot.webp',
+  './assets/guide/smut.webp',
+  './assets/guide/spot.webp',
+  './assets/guide/stackburn.webp',
+  './assets/guide/stemrot.webp',
+  './assets/guide/termites.webp',
+  './assets/guide/udbatta.webp',
+  './assets/guide/whiteback.webp',
+
   './frontend/survey-data.js',
   './frontend/survey-questions.js',
   './frontend/fieldbook.js',

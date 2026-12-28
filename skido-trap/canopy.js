@@ -1,6 +1,6 @@
 // SKIDO-TRAP. GitHub Pages reads files locally. Only the Python app enables the station API.
 import { makeSnapshot, parseExport } from './frontend/readings.js';
-import { entries, attribution } from './frontend/rice-guide.js';
+import { entries } from './frontend/rice-guide.js';
 import { icon } from './frontend/symbols.js';
 import { demo, readAll, save, id, districts } from './data.js';
 import { mountFieldbook } from './frontend/fieldbook.js';
@@ -38,6 +38,7 @@ let route = '',
   range = 24,
   metricIndex = 1,
   stage = 0,
+  category = "all",
   query = '',
   epoch = 0;
 function notify(message) {
@@ -118,6 +119,7 @@ const kind = (e) =>
     tr('Insect pest', 'കീടം'),
     tr('Fungal disease', 'കുമിൾ രോഗം'),
     tr('Bacterial disease', 'ബാക്ടീരിയ രോഗം'),
+    tr('Comparison', 'താരതമ്യം'),
   ][e.type];
 const tile = (e) =>
   `<button class="tile" data-guide="${e.key}"><img src="./assets/${e.img}.webp" alt=""><strong>${label(e.name)}</strong><small>${kind(e)}</small></button>`;
@@ -127,12 +129,20 @@ function guide() {
     tr('Seedling', 'ഞാറ്'),
     tr('Vegetative', 'വളർച്ച'),
     tr('Flowering', 'പൂവിടൽ'),
-    tr('Ripening', 'മൂപ്പെത്തൽ'),
+    tr('Grain filling', 'മണി നിറയൽ'),
+    tr('Harvest', 'വിളവെടുപ്പ്'),
   ];
+  const types = [['all',tr('All topics','എല്ലാ വിഷയങ്ങളും')],['disease',tr('Diseases','രോഗങ്ങൾ')],['pest',tr('Pests','കീടങ്ങൾ')]];
   const hint = tr('Search pests and diseases', 'കീടങ്ങളെയും രോഗങ്ങളെയും തിരയൂ');
-  main.innerHTML = `<h1>${tr('Field guide', 'പാടവഴികാട്ടി')}</h1><label class="find">${icon('search')}<input type="search" id="find" aria-label="${hint}" placeholder="${hint}" value="${esc(query)}"></label>
+  main.innerHTML = `<h1>${tr('Field guide', 'പാടവഴികാട്ടി')}</h1><div class="guide-search"><label class="find">${icon('search')}<input type="search" id="find" aria-label="${hint}" placeholder="${hint}" value="${esc(query)}"></label>
+ <select id="topic-filter" aria-label="${tr('Topic','വിഷയം')}">${types.map(([id,name])=>`<option value="${id}" ${category===id?'selected':''}>${name}</option>`).join('')}</select></div>
  <div class="chips">${stages.map((s, i) => `<button data-stage="${i}" aria-pressed="${stage === i}">${s}</button>`).join('')}</div>
- <div class="tiles catalogue" id="results" aria-live="polite"></div>`;
+ <p class="guide-count" id="guide-count" role="status"></p>
+ <div class="tiles catalogue" id="results"></div>`;
+  $('topic-filter').onchange = (e) => {
+    category = e.target.value;
+    filterGuide();
+  };
   $('find').oninput = (e) => {
     query = e.target.value;
     filterGuide();
@@ -153,8 +163,12 @@ function filterGuide() {
   const items = entries.filter(
     (e) =>
       (!stage || e.stages.includes(stage)) &&
-      [...e.name, kind(e)].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+      (category === 'all' || (category === 'disease' ? [1,2].includes(e.type) : e.type === 0)) &&
+      [...e.name, e.aliases, kind(e)].join(' ').normalize().toLowerCase().replaceAll('-', ' ')
+        .includes(query.trim().normalize().toLowerCase().replaceAll('-', ' ')),
   );
+  $('guide-count').textContent = tr(`${items.length} of ${entries.length} topics · Tap a photo to compare signs`,
+    `${entries.length} വിഷയങ്ങളിൽ ${items.length} എണ്ണം · ലക്ഷണങ്ങൾ അറിയാൻ ചിത്രത്തിൽ തൊടൂ`);
   $('results').innerHTML =
     items.map(tile).join('') ||
     `<p>${tr('No match. Try another stage or name.', 'മറ്റൊരു പേരോ വളർച്ചാ ഘട്ടമോ തിരഞ്ഞെടുക്കൂ.')}</p>`;
@@ -163,11 +177,17 @@ function detail(e) {
   modal(
     label(e.name),
     `<img class="specimen" src="./assets/${e.img}.webp" alt="${label(e.name)}">
- <small>${tr('Photo', 'ചിത്രം')} · ${attribution(e)} · WebP</small>
+ ${e.altImg ? `<div class="guide-pair"><button type="button" aria-pressed="true" data-frame="${e.img}">${tr('Photo 1','ചിത്രം 1')}</button><button type="button" aria-pressed="false" data-frame="${e.altImg}">${tr('Photo 2','ചിത്രം 2')}</button></div>` : ''}
+ <p class="guide-kind">${kind(e)}</p>
  <h3>${tr('What to look for', 'എന്ത് ശ്രദ്ധിക്കണം')}</h3><p>${label(e.look)}</p>
  <h3>${tr('In the field', 'പാടത്ത് ചെയ്യേണ്ടത്')}</h3><p>${label(e.next)}</p>
  <a class="more" target="_blank" rel="noopener" href="${e.source}">${tr('Read the field reference', 'കൂടുതൽ വായിക്കൂ')}${icon('arrow-up-right')}</a>`,
   );
+  const photos = $('inside').querySelectorAll('[data-frame]');
+  for (const photo of photos) photo.onclick = () => {
+    $('inside').querySelector('.specimen').src = './assets/' + photo.dataset.frame + '.webp';
+    for (const option of photos) option.setAttribute('aria-pressed', String(option===photo));
+  };
 }
 main.addEventListener('click', (event) => {
   const button = event.target.closest('[data-guide]');
@@ -633,6 +653,10 @@ function scan(previous) {
     resizePhoto,
     notify,
     saveNote: saveScan,
+    comparisonName: key => {
+      const topic=entries.find(entry=>entry.key===key);
+      return topic ? label(topic.name) : '';
+    },
     previous,
   });
   main.querySelector('h1').textContent = tr('Scan a leaf', 'ഇല സ്കാൻ ചെയ്യൂ');
@@ -640,7 +664,7 @@ function scan(previous) {
   if (!station) return;
   const block = document.createElement('details');
   block.innerHTML = `<summary>${tr('Local YOLOv8 pilot', 'ലോക്കൽ YOLOv8 പരീക്ഷണം')}</summary>
- <p class="sub">${tr('Choose a photo above. Run the experimental brown spot detector on your laptop with your own weights. Verify any marks in the field.', 'ചിത്രം തിരഞ്ഞെടുത്ത ശേഷം നിങ്ങളുടെ മോഡൽ ലാപ്ടോപ്പിൽ പ്രവർത്തിപ്പിക്കാം. പാടുകൾ നേരിട്ട് പരിശോധിക്കൂ.')}</p>
+ <p class="sub">${tr('This experimental laptop test draws boxes around possible brown marks. It can miss spots and mark other objects.', 'ചിത്രം തിരഞ്ഞെടുത്ത ശേഷം നിങ്ങളുടെ മോഡൽ ലാപ്ടോപ്പിൽ പ്രവർത്തിപ്പിക്കാം. പാടുകൾ നേരിട്ട് പരിശോധിക്കൂ.')}</p>
  <button class="btn" id="detect">${tr('Check with YOLO', 'YOLO ഉപയോഗിക്കൂ')}</button><p id="report" role="status"></p><canvas hidden id="marks"></canvas>`;
   main.querySelector('.scan-layout .box:last-child').append(block);
   const detect = $('detect'),
@@ -694,8 +718,8 @@ function scan(previous) {
       marks.hidden = false;
     } catch {
       report.textContent = tr(
-        'Check models/best.pt and the optional Python packages.',
-        'models/best.pt ഫയലും പാക്കേജുകളും പരിശോധിക്കൂ.',
+        'Check your local detector file and the Python packages.',
+        'മോഡൽ ഫയലും പാക്കേജുകളും പരിശോധിക്കൂ.',
       );
     } finally {
       detect.disabled = false;

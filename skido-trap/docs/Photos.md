@@ -10,3 +10,15 @@ The guide displays resized WebP copies of these Wikimedia Commons photos. Each c
 | [stem-borer](https://commons.wikimedia.org/wiki/File:Rice_yellow_stem_borer.jpg) | Md.Farhan Nabil | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | [blight](https://commons.wikimedia.org/wiki/File:Bacterial_blight_of_rice.jpeg) | Donald Groth, Louisiana State University AgCenter, Bugwood.org | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) |
 | [false-smut](https://commons.wikimedia.org/wiki/File:Rice_false_smut.jpg) | Aciculo | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+
+## Additional rice references
+
+[Plantix, plant disease and pest library](https://plantix.net/en/library/plant-diseases/) supplied the subject of 21 thumbnail crops from the contributor's rice catalogue screenshots. The contributor confirmed permission to republish the thumbnails with attribution. The files were cropped to the individual photo and converted to WebP. Existing embedded image markings are retained. The full screenshots are private. The images serve as guide references only.
+
+The Plantix filenames under `assets/guide/` are listed below, without the WebP extension.
+
+- Disease photographs include `bakanae`, `blast`, `collar`, `leaf-blight`, `panicle`, `scald`, `sheath-blight`, `sheath-rot`, `smut`, `spot`, `stackburn`, `stemrot` and `udbatta`.
+- Pest photographs include `aphids`, `armyworm`, `bph`, `caseworm`, `froghopper`, `termites` and `whiteback`.
+- The `rice-bug` image shows the crop setting. It does not show enough detail to identify a bug.
+
+The `healthy` and `narrow` WebP examples are resized training-partition photos from Masud, Zihad, Shuvo, Jannat, Uddin and Ali, *IoT-RiceMobileNet*, via [Project AgML, Rice Leaf Disease Classification BD](https://huggingface.co/datasets/Project-AgML/rice_leaf_disease_classification_bd), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Reusing those examples to check the interface does not measure model accuracy.

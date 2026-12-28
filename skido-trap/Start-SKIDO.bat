@@ -14,6 +14,12 @@ if not exist ".venv\skido-field.ready" (
     "%PYTHON%" -c "import fastapi, uvicorn, multipart, PIL" || goto fail
     echo ready> ".venv\skido-field.ready"
 )
+if exist "models\SKIDO-v3-best.pt" if not exist ".venv\skido-yolo-v3.ready" (
+    echo Installing the laptop detector. The first download can take several minutes.
+    "%PYTHON%" -m pip install -r backend\requirements.txt || goto fail
+    "%PYTHON%" -c "import ultralytics, torch, torchvision" || goto fail
+    echo ready> ".venv\skido-yolo-v3.ready"
+)
 echo Open http://127.0.0.1:8000 and keep this window open.
 "%PYTHON%" run.py
 if errorlevel 1 goto fail
