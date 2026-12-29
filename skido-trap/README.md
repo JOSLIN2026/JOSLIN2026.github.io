@@ -29,6 +29,15 @@ On the device and browser where you collected the interviews, open the original 
 
 The public site reads your export in your browser. Choose **Remember on this device** to reopen it after a reload. **Forget saved copy** removes that copy and keeps the current tab open. **Close file** clears both. Saved notes use this browser's IndexedDB. Browser data can be cleared, so keep your original exports. The guide and interface are cached after the first successful online load on supported browsers.
 
+### Test a week without changing the station
+
+Open **Field conditions** and choose **Open ESP32 file**. A SKIDO-Home CSV with the exact extra column `skido_simulation` set to `1` on every row opens a temporary simulation. Keep the header and marker intact. Mixed flags are rejected. A simulation accepts up to 10,080 rows and 5 MB. Regular imports keep their 5,000-row limit. Avoid importing test data into older local builds that do not recognize the marker.
+
+Use **Replay point (IST)** to jump to the reading before a prompt, the prompt, a reset or the last reading. Air temperature must stay within 22–34 °C, humidity at least 80% and VPD at most 0.60 kPa for 180 elapsed minutes, with 45–75 seconds between samples. This pilot rule suggests a check for brown planthoppers. It cannot establish pest presence. The browser recalculates VPD from air temperature and relative humidity. It leaves uncalibrated rain plate data as raw ADC. Simulation prompts stay on screen and never generate live notifications or writes to the station archive. **Close simulation** restores the previous view.
+
+Select **Match a photo to this file**, then **Choose photo**. An original JPEG with EXIF capture time and a UTC offset can link to the nearest reading in the whole replay, even when the visible chart ends earlier. A positive time difference places the sample after the photograph. The maximum gap is 30 seconds, with ties going to the earlier reading. Missing timestamps and out-of-range photos stay unpaired. The same time comparison works for regular exports opened in the public web app. Pictures and weather readings are separate observations. Verify the field and both device clocks before interpreting them. Run `node tests/replay.mjs` on Node 22+ to check the logic.
+
+
 ## Run the full project on Windows
 
 1. Clone the repository and open its `skido-trap` directory in VS Code.

@@ -1,3 +1,5 @@
+export const isLowVpd = r => r.air != null && r.air >= 22 && r.air <= 34 && r.rh >= 80 && r.vpd != null && r.vpd <= 0.6;
+export const consecutive = gap => gap >= 45 && gap <= 75;
 export function makeSnapshot(data = []) {
   const rows = data.map((r) => {
     const vpd =
@@ -24,16 +26,7 @@ export function makeSnapshot(data = []) {
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i],
       gap = i < rows.length - 1 ? rows[i + 1].ts - r.ts : 60;
-    if (
-      r.air == null ||
-      gap < 45 ||
-      gap > 75 ||
-      r.rh < 80 ||
-      r.air < 22 ||
-      r.air > 34 ||
-      r.vpd > 0.6
-    )
-      break;
+    if (!isLowVpd(r) || !consecutive(gap)) break;
     minutes = Math.floor((now - r.ts) / 60);
   }
   const advice = [
@@ -80,7 +73,7 @@ export function makeSnapshot(data = []) {
     now,
   };
 }
-export function parseExport(raw) {
+export function parseExport(raw, simulation = false) {
   const text = raw.replace(/^\uFEFF/, '').trim();
   let rows;
   if (text.startsWith('[')) rows = JSON.parse(text);
@@ -123,8 +116,8 @@ export function parseExport(raw) {
       };
     });
   }
-  if (!Array.isArray(rows) || !rows.length || rows.length > 5000)
-    throw Error('Use an export with 1 to 5,000 rows.');
+  if (!Array.isArray(rows) || !rows.length || rows.length > (simulation ? 10080 : 5000))
+    throw Error(simulation ? 'Use up to 10,080 simulated readings.' : 'Use an export with 1 to 5,000 rows.');
   const data = new Map();
   for (const r of rows) {
     if (

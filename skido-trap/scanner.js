@@ -1,8 +1,9 @@
+import {shotTime} from './frontend/replay.js';
 import {inspectSelectedSpot,mountSpotPicker} from './selected-spot.js';
 import {readAll} from './data.js';
 import {modelSetup,runVision} from './vision.js';
 
-export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous,referenceTopic,enlarge}){
+export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous,referenceTopic,enlarge,photoContext}){
   const isRice=!!referenceTopic;
   const sample=isRice?'guide/narrow':'paddy-leaves-2026-11-10';
   root.innerHTML=`
@@ -34,6 +35,7 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous,
         <div data-id="alternates" class="alternate-leaves" hidden></div>
         <button type="button" data-id="retry" class="more" hidden>${tr('Retry comparison','വീണ്ടും താരതമ്യം ചെയ്യൂ')}</button>
       </div>` : ''}
+      <p data-id="captureLink" class="shot-context" hidden></p>
       <div class="btnrow">
         <button type="button" class="btn primary" data-id="open">${icon('camera')}${tr('Open camera','ക്യാമറ തുറക്കൂ')}</button>
         <button type="button" class="btn primary" hidden data-id="capture">${icon('camera')}${tr('Take photo','ചിത്രമെടുക്കൂ')}</button>
@@ -65,6 +67,7 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous,
     </section></div>`;
   const el=name=>root.querySelector('[data-id="'+name+'"]');
   const feed=el('feed'), preview=el('photo'), status=el('cameraMessage'), result=el('result');
+  let taken=previous?.taken??null;
   let photo=previous?.photo||null, analysis=previous?.analysis||null, stream=null;
   let active=true,generation=0,hasModel=false,busy=false,showOriginal=false;
   let picking=false, samplePhoto=!!previous?.samplePhoto;
@@ -73,6 +76,9 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous,
   function closePicker(){picking=false;picker.close();}
   function cancelPicker(){closePicker();status.textContent='';draw();el('spot').focus();}
   function draw(){
+    const timing=el('captureLink');
+    timing.textContent=(photo&&!stream&&!samplePhoto&&photoContext) ? photoContext(taken) : '';
+    timing.hidden=!timing.textContent;
     if(pair){
       pair.show(!!photo && !stream && !picking,showOriginal ? photo : analysis?.photo||photo,samplePhoto);
       el('sample').hidden=!!stream || !!photo;
@@ -150,7 +156,8 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous,
     if(picking)status.textContent=tr('Tap the mark on the leaf, or use the arrow keys and press Enter.','ഇലയിലെ പാടിൽ തൊടൂ. അല്ലെങ്കിൽ അമ്പടയാള കീകൾ ഉപയോഗിച്ച് നീക്കി എന്റർ അമർത്തൂ.');
     draw();
   };
-  async function acceptPhoto(image,isSample=false){
+  async function acceptPhoto(image,isSample=false,ms=null){
+    taken=ms;
     samplePhoto=isSample;
     pair?.reset();
     photo=image;analysis=null;showOriginal=false;status.textContent='';draw();
@@ -176,7 +183,7 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous,
     const canvas=document.createElement('canvas'),scale=Math.min(1,1100/Math.max(feed.videoWidth,feed.videoHeight));
     canvas.width=Math.max(1,Math.round(feed.videoWidth*scale));canvas.height=Math.max(1,Math.round(feed.videoHeight*scale));
     canvas.getContext('2d').drawImage(feed,0,0,canvas.width,canvas.height);
-    invalidate();await acceptPhoto(canvas.toDataURL('image/jpeg',.82));
+    invalidate();await acceptPhoto(canvas.toDataURL('image/jpeg',.82),false,Date.now());
   };
   el('pick').onclick=()=>el('file').click();
   el('compare').onclick=()=>{showOriginal=!showOriginal;draw();};
@@ -194,7 +201,10 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous,
     e.target.value='';invalidate();
     if(pair){pair.reset();photo=analysis=null;preview.removeAttribute('src');}
     draw();const version=generation;
-    try{const image=await resizePhoto(file);if(active&&version===generation)await acceptPhoto(image);}
+    try{
+      const [image,ms]=await Promise.all([resizePhoto(file),shotTime(file)]);
+      if(active&&version===generation)await acceptPhoto(image,false,ms);
+    }
     catch{if(active&&version===generation)status.textContent=tr('Choose an image under 16 MB that this browser can open.','ബ്രൗസറിൽ തുറക്കാവുന്ന 16 MB-യിൽ താഴെയുള്ള ചിത്രം തിരഞ്ഞെടുക്കൂ.');}
   };
   el('analyse').onclick=analyse;
@@ -206,7 +216,7 @@ export function mountScanner(root,{tr,icon,resizePhoto,notify,saveNote,previous,
   window.addEventListener('pagehide',leave);
   draw();checkModel().catch(()=>{});
   if(pair && photo) analyse();
-  return {snapshot:()=>({photo,analysis,samplePhoto}),dispose(){active=false;pair?.reset();invalidate();document.removeEventListener('visibilitychange',pause);window.removeEventListener('pagehide',leave);}};
+  return {snapshot:()=>({photo,analysis,samplePhoto,taken}),dispose(){active=false;pair?.reset();invalidate();document.removeEventListener('visibilitychange',pause);window.removeEventListener('pagehide',leave);}};
 }
 
 // The reference is always calculated from the original capture, never an overlay.

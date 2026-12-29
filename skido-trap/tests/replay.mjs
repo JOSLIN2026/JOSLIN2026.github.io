@@ -1,0 +1,31 @@
+// From the project directory, run "node tests/replay.mjs" on Node 22+.
+import assert from 'node:assert/strict';
+import { parseExport, makeSnapshot } from '../frontend/readings.js';
+import { isSimulation, timeline, closest, shotTime } from '../frontend/replay.js';
+const start = Date.UTC(2026,11,1);
+const row = i => [new Date(start+60000*i).toISOString(),26,88,'soil',23,1].join(',');
+const raw = 'time_utc,air_c,humidity_pct,probe_mode,probe_c,skido_simulation\n'+
+  Array.from({length:10080},(_,i)=>row(i)).join('\n');
+assert(isSimulation(raw));
+assert(!isSimulation(raw.replace('skido_simulation','ordinary')));
+assert.throws(()=>isSimulation(raw+'\n'+row(10080).slice(0,-1)+'0'));
+assert.throws(()=>parseExport(raw));
+assert.throws(()=>parseExport(raw+'\n'+row(10080),true));
+const week=parseExport(raw,true);
+const {rows,events}=timeline(week);
+assert.equal(rows.length,10080);
+assert.deepEqual(events,[180]);
+const at=n=>makeSnapshot(week.slice(0,n+1)).advice[0];
+assert.equal(at(179).state,'monitor');
+assert.equal(at(180).state,'inspect');
+assert.equal(at(180).minutes,180);
+const gap=week.filter((_,i)=>i!==150);
+assert.deepEqual(timeline(gap).events,[330]);
+assert.equal(makeSnapshot(gap.slice(0,180)).advice[0].minutes,29);
+assert.equal(closest(rows,start+52100).delta,7900);
+assert.equal(closest(rows,start+30000).delta,-30000);
+assert.equal(closest(rows,start-30001),null);
+assert.equal(closest(rows,null),null);
+assert.equal(await shotTime(new Blob([new Uint8Array([255,216,255,225,255,255])])),null);
+assert.equal(await shotTime(new Blob(['No metadata'])),null);
+console.log('PASS simulation, limits, continuity, alert, gap, tie, stale photo and missing EXIF');

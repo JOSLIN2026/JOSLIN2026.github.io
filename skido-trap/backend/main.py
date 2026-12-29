@@ -160,7 +160,7 @@ def build_app(db_path=DEFAULT_DB, reader=device.fetch, polling=True):
         "notebook.html", "styles.css", "app.js", "data.js", "scanner.js",
         "vision.js", "leaf-marks.js", "paddy-spots.js", "selected-spot.js",
         "manifest.webmanifest", "canopy.css", "canopy.js", "sw.js",
-        "frontend/rice-guide.js", "frontend/readings.js", "frontend/symbols.js",
+        "frontend/rice-guide.js", "frontend/readings.js", "frontend/replay.js", "frontend/symbols.js",
         "frontend/survey-data.js", "frontend/survey-questions.js",
         "frontend/fieldbook.js", "frontend/fieldbook.css", "frontend/compare.js",
     }

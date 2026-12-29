@@ -1,3 +1,5 @@
+import { isSimulation, timeline, controls, describeTime } from './frontend/replay.js';
+let replay = null;
 // SKIDO-TRAP. GitHub Pages reads files locally. Only the Python app enables the station API.
 import { makeSnapshot, parseExport } from './frontend/readings.js';
 import { entries } from './frontend/rice-guide.js';
@@ -66,6 +68,7 @@ function reading(key) {
     : n.toFixed(key === 'vpd' ? 2 : key === 'adc' || key === 'wet_index' ? 0 : 1);
 }
 function origin() {
+  if (replay) return tr('Simulation', 'പരീക്ഷണം');
   if (sample) return tr('Sample data', 'മാതൃകാ ഡാറ്റ');
   if (state.historical) return tr('Saved readings', 'സൂക്ഷിച്ച അളവുകൾ');
   return !online
@@ -246,6 +249,7 @@ function reminders() {
   }
 }
 async function refresh() {
+  if (replay) return;
   const seq = ++request;
   try {
     const next = await api('dashboard?history=' + historyMode);
@@ -261,6 +265,14 @@ async function refresh() {
   }
   if (route === 'home') $('conditions').innerHTML = conditions();
   if (route === 'field') updateField();
+}
+function replayAt(i) {
+  replay.cursor = i;
+  state = makeSnapshot(replay.data.slice(0,i+1));
+  sample = false;
+  metricIndex = 3;
+  if (route === 'field') updateField();
+  if (route === 'home') home();
 }
 function field() {
   main.innerHTML = `${back()}<h1>${tr('Field conditions', 'പാടത്തെ കാലാവസ്ഥ')}</h1>
@@ -285,14 +297,26 @@ function field() {
     if (!file) return;
     try {
       if (file.size > 5000000) throw Error('size');
-      const rows = parseExport(await file.text());
+      const raw = await file.text();
+      const simulated = isSimulation(raw);
+      const rows = parseExport(raw, simulated);
+      if (simulated) {
+        const next = timeline(rows);
+        ++request;
+        next.restore = replay?.restore ?? {state, sample, metricIndex};
+        replay = next;
+        replayAt(rows.length-1);
+        return;
+      }
       if (station) {
         await api('history', rows);
+        replay = null;
         historyMode = true;
         await refresh();
       } else {
         if (remembered) await pref('skido-history', null);
         remembered = false;
+        replay = null;
         state = makeSnapshot(rows);
         sample = false;
         if (route === 'field') updateField();
@@ -323,7 +347,19 @@ function field() {
 }
 function updateField() {
   const cfg = local?.config;
-  if (station) {
+  if ($('connect')) $('connect').closest('section').hidden = !!replay;
+  if (replay) {
+    main.querySelector('.import span').textContent = tr('Test data stays in this tab.', 'പരീക്ഷണ ഡാറ്റ ഈ ടാബിൽ മാത്രം.');
+    $('storage').innerHTML = '<button class="more" id="stopSim"></button>';
+    $('stopSim').textContent = tr('Close simulation', 'പരീക്ഷണം അവസാനിപ്പിക്കുക');
+    $('stopSim').onclick = () => {
+      ({state, sample, metricIndex} = replay.restore);
+      replay = null;
+      field();
+      if (station) refresh();
+    };
+  } else if (station) {
+    main.querySelector('.import span').textContent = tr('JSON or CSV · Imports go to SQLite on this laptop.', 'JSON / CSV · ഈ ലാപ്ടോപ്പിലെ SQLite-ൽ സൂക്ഷിക്കും.');
     $('status').textContent = !online
       ? tr('Cannot reach the laptop server.', 'സെർവറുമായി ബന്ധപ്പെടാനാകുന്നില്ല.')
       : cfg?.error
@@ -438,6 +474,10 @@ function updateField() {
    })
    .join('')}</section>`
  }`;
+  if (replay) $('dashboard').prepend(controls(replay,tr,i=>{
+    replayAt(i);
+    $('moment').focus({preventScroll:true});
+  }));
   $('metric').onchange = (e) => {
     metricIndex = +e.target.value;
     chart();
@@ -653,6 +693,10 @@ function scan(previous) {
     resizePhoto,
     notify,
     saveNote: saveScan,
+    photoContext: ms => {
+      const rows = replay?.rows || (!sample && state.historical && state.rows);
+      return rows?.length ? describeTime(rows,ms,!!replay,tr) : '';
+    },
     referenceTopic: key => {
       const topic=entries.find(entry=>entry.key===key);
       return topic && {name:label(topic.name),look:label(topic.look)};

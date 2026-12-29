@@ -1,5 +1,5 @@
 const prefix = 'skido-fieldbook:' + self.registration.scope + ':';
-const current = prefix + 'scanner-20261228-v7';
+const current = prefix + 'replay-20261229-v1';
 const files = [
   './assets/leaf-v1.dat',
   './assets/leaf-bank-v1.dat',
@@ -33,6 +33,7 @@ const files = [
   './frontend/fieldbook.js',
   './frontend/fieldbook.css',
   './frontend/readings.js',
+  './frontend/replay.js',
   './frontend/rice-guide.js',
   './frontend/symbols.js',
   './assets/dm.woff2',
