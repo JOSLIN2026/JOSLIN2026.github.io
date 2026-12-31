@@ -1,28 +1,30 @@
-# Joslin Joseph · Embedded systems and IoT
+![SKIDO-TRAP · ESP32 monitoring for paddy fields](.github/board.svg)
 
-This repository hosts my [personal website](https://joslin2026.github.io/) and [SKIDO-TRAP](https://joslin2026.github.io/skido-trap/), a field monitoring project for rice growers in Kerala.
+[**Field app**](https://joslin2026.github.io/skido-trap/) · [Guide](skido-trap/README.md) · [Portfolio](https://joslin2026.github.io/) · [Profile](https://github.com/JOSLIN2026)
 
-## SKIDO-TRAP
+**SKIDO-TRAP helps rice growers decide when and where to inspect their crop.** A farmer looking across a field can miss insects feeding near the waterline. The station uses temperature and humidity readings from inside the crop to suggest a closer look. The field guide shows where to check in English and Malayalam.
 
 [![Rice growing in a paddy field](skido-trap/assets/paddy.webp)](https://joslin2026.github.io/skido-trap/)
 
-A farmer standing at the edge of a paddy can miss insects near the waterline. SKIDO-TRAP uses readings from inside the crop to suggest **when to inspect the plants**. An English and Malayalam field guide shows **where to look**. A farmer can also compare a leaf photo with reference images and record what they saw.
+## Try it on a phone
 
-| I want to… | Start here |
+Open the [leaf scanner](https://joslin2026.github.io/skido-trap/#scan) and choose **Try a sample leaf**. Compare the photo with the suggested match, then open the [field guide](https://joslin2026.github.io/skido-trap/#guide) to see what to check on the plant. No sensor hardware is needed for this walkthrough.
+
+Use the [notebook](https://joslin2026.github.io/skido-trap/#notes) for farmer interviews and [survey insights](https://joslin2026.github.io/skido-trap/#insights) to review responses.
+
+## Build the station
+
+| Part | What to explore |
 | --- | --- |
-| Try the app without hardware | [Open the field app](https://joslin2026.github.io/skido-trap/) or [try the leaf scanner](https://joslin2026.github.io/skido-trap/#scan) |
-| Explore examples of pests and diseases | [Open the illustrated field guide](https://joslin2026.github.io/skido-trap/#guide) |
-| Interview farmers and review responses | [Notebook](https://joslin2026.github.io/skido-trap/#notes) and [survey insights](https://joslin2026.github.io/skido-trap/#insights) |
-| Set up an ESP32 node | [Wiring and PlatformIO instructions](skido-trap/firmware/README.md) |
-| Collect live readings in SQLite | [Start the Python station](skido-trap/README.md#run-the-full-project-on-windows) |
-| Understand the evidence and limitations | [Scouting rules](skido-trap/docs/Field-guide.md) and [scanner evaluation](skido-trap/docs/AI.md) |
+| ESP32 node | Check the [wiring](skido-trap/firmware/WIRING.md) and [PlatformIO setup](skido-trap/firmware/README.md) for a DHT20 reading every minute. |
+| Laptop station | Follow the [Windows setup](skido-trap/README.md#run-the-full-project-on-windows) to collect samples over Wi-Fi with [FastAPI](skido-trap/backend/main.py) and store them in SQLite. |
+| Field checks | Compare the [scouting rules](skido-trap/docs/Field-guide.md) with the [code](skido-trap/backend/risk.py) that decides when to prompt an inspection. |
+| Validation | Review the [field trial plan](skido-trap/README.md#verify-the-prompts-in-a-field-trial) and [scanner evaluation](skido-trap/docs/AI.md). |
 
-**Prototype status.** The app suggests field checks. Confirm pests by inspecting the crop and ask an agricultural adviser about uncertain symptoms. Field trials are still needed to measure missed events and false alarms.
+**Prototype limits.** Sensors measure the environment. A prompt alone cannot confirm insects, and similar-looking leaves can have different causes. Inspect the plants and consult an agricultural adviser if you are unsure. Field trials are still needed to measure false alarms and missed events.
 
-## Working in this repository
+## Repository layout
 
-The portfolio starts at [index.html](index.html). The field app, FastAPI server, firmware and tests live in [skido-trap/](skido-trap/). Open that folder in VS Code to use the included tasks.
+The [portfolio homepage](index.html) and the [field app source](skido-trap/) share this repository. GitHub Pages serves the browser interface. Live collection runs on your laptop. Open `skido-trap/` in VS Code for the project tasks, [project layout](skido-trap/README.md#project-map) and [test instructions](skido-trap/README.md#verify-a-change).
 
-GitHub Pages serves the browser app. The live station runs on your laptop. Keep Wi-Fi credentials, interview backups, private photos, model checkpoints and sensor databases out of the repository.
-
-**[Read the full SKIDO-TRAP guide](skido-trap/README.md)**
+Keep Wi-Fi credentials, interview backups, private photos, model checkpoints and sensor databases out of Git.
